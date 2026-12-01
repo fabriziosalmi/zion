@@ -4,6 +4,10 @@ All notable changes to Zion Edge Gateway are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Over HTTP/3, a response whose body breaks part of the way is reset instead of ended** (`--features http3`, not in the release binaries). When the upstream closed early, zion finished the HTTP/3 stream, and the end of the stream is the end of the message: without a `Content-Length` the client took the part that had come as the whole response. Present since v0.1.0. The stream is now reset with `H3_INTERNAL_ERROR`, and the failure logged. Measured on v0.19.0 with an upstream that sends one chunk and closes: curl reported the cut over HTTP/1.1 (exit 18) and HTTP/2 (exit 92), and an HTTP/3 client got `200`, the chunk and a regular end. `tests/h3_response_cut.rs` fails without the change.
+
 ## [0.19.0] - 2026-11-26
 
 **Security fix: a client that does not read can no longer make zion hold more than the host has.** A client that withheld HTTP/2 or HTTP/3 flow control, or stopped reading an HTTP/1.1 response, kept the response's open file and buffers for as long as it kept the connection, and one address could open enough connections to hold more memory and descriptors than the host has. Static responses now take what they hold from a budget per connection, per client address and for the whole process, and `send_stall_secs` (default 300 s) resets a stream, or closes an HTTP/1.1 connection, whose client takes nothing for that long. Three upgrade notes below.

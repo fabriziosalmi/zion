@@ -603,8 +603,17 @@ where
                     }
                 }
             }
-            Some(Err(_)) => {
-                send_stream.finish().await?;
+            // The body broke (the upstream went away part of the way). The end of the stream is
+            // the end of the message, so finishing it here handed the client the part that had
+            // come as a whole response: the stream is reset instead, as HTTP/2 does.
+            Some(Err(e)) => {
+                log_h3_failure(
+                    &remote_addr,
+                    &method,
+                    &path,
+                    &format!("response body broke: {e}"),
+                );
+                send_stream.stop_stream(h3::error::Code::H3_INTERNAL_ERROR);
                 return Ok(());
             }
             None => break,
