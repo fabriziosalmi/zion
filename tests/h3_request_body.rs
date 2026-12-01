@@ -215,6 +215,14 @@ fn boot(dir: &std::path::Path, upstream: u16) -> Option<(Daemon, u16)> {
     }
 }
 
+/// How long a request may take before the test calls it a hang: longer than a stall of the
+/// machine, and shorter than the 30 s after which QUIC drops an idle connection. Past those the
+/// client has a lost connection, no answer, and a test that takes "no answer" for a refusal would
+/// pass on a hang. At 10 s two tests failed on a box that spent most of a minute stalled on I/O
+/// (#826), and failed 6 times in 6 when the test and zion were stopped (SIGSTOP) for 12 s during
+/// the request.
+const HANG: Duration = Duration::from_secs(25);
+
 /// POST 1000 bytes over HTTP/3 without `Content-Length`. With `reset`, the client then resets
 /// the stream instead of finishing the body, and gets no answer; otherwise it returns the status.
 async fn h3_post(port: u16, path: &str, reset: bool) -> Option<u16> {
@@ -434,15 +442,11 @@ async fn a_h3_headers_fin_with_content_length_is_not_a_phantom_body() {
     // zion refuses before forwarding (seen on a lean build) or forwards a body that never completes
     // (seen under all features), the upstream must never mark it complete and answer it, so there
     // is no phantom body and no fabricated 2xx.
-    let status = match tokio::time::timeout(
-        Duration::from_secs(10),
-        h3_headers_fin_with_cl(port, "/open/z", 1000),
-    )
-    .await
-    {
-        Ok(s) => s,
-        Err(_) => panic!("zion hung on a HEADERS+FIN request that declared a Content-Length"),
-    };
+    let status =
+        match tokio::time::timeout(HANG, h3_headers_fin_with_cl(port, "/open/z", 1000)).await {
+            Ok(s) => s,
+            Err(_) => panic!("zion hung on a HEADERS+FIN request that declared a Content-Length"),
+        };
     std::thread::sleep(Duration::from_millis(300));
     let whole: Vec<Seen> = seen
         .lock()
@@ -690,12 +694,9 @@ async fn a_h3_body_shorter_than_its_content_length_is_refused_and_the_upstream_s
     };
 
     // Request 1: WAF route, HEADERS declare content-length: 1000, the stream ends with no DATA.
-    let status = tokio::time::timeout(
-        Duration::from_secs(10),
-        h3_headers_fin_with_cl(port, "/waf/x", 1000),
-    )
-    .await
-    .expect("zion hung on a WAF-route HEADERS+FIN request that declared a Content-Length");
+    let status = tokio::time::timeout(HANG, h3_headers_fin_with_cl(port, "/waf/x", 1000))
+        .await
+        .expect("zion hung on a WAF-route HEADERS+FIN request that declared a Content-Length");
 
     // Request 2: another WAF-route request, on the connection request 1 would have left idle.
     tokio::time::sleep(Duration::from_millis(150)).await;
@@ -767,12 +768,11 @@ async fn a_h3_body_longer_than_its_content_length_is_refused() {
     };
 
     for path in ["/open/long", "/waf/long", "/framed/long"] {
-        let status = tokio::time::timeout(
-            Duration::from_secs(10),
-            h3_post_declaring(port, path, &["10"], 1000),
-        )
-        .await
-        .unwrap_or_else(|_| panic!("{path}: zion hung on a body longer than its Content-Length"));
+        let status = tokio::time::timeout(HANG, h3_post_declaring(port, path, &["10"], 1000))
+            .await
+            .unwrap_or_else(|_| {
+                panic!("{path}: zion hung on a body longer than its Content-Length")
+            });
         std::thread::sleep(Duration::from_millis(300));
         let whole: Vec<Seen> = seen
             .lock()
@@ -831,12 +831,9 @@ async fn a_h3_request_whose_content_length_lines_disagree_is_refused() {
         ("/waf/nan", &["5", "five"], 5),
         ("/framed/nan", &["5", "five"], 5),
     ] {
-        let status = tokio::time::timeout(
-            Duration::from_secs(10),
-            h3_post_declaring(port, path, declared, sent),
-        )
-        .await
-        .unwrap_or(None);
+        let status = tokio::time::timeout(HANG, h3_post_declaring(port, path, declared, sent))
+            .await
+            .unwrap_or(None);
         std::thread::sleep(Duration::from_millis(200));
         let reached: Vec<Seen> = seen
             .lock()
@@ -900,7 +897,7 @@ async fn a_h3_body_that_does_not_end_at_its_content_length_is_refused_on_every_r
         ] {
             let path = format!("/{route}/{case}");
             let status = tokio::time::timeout(
-                Duration::from_secs(10),
+                HANG,
                 h3_post_parts(port, &path, &[declared], parts, gap, true),
             )
             .await
@@ -962,7 +959,7 @@ async fn a_h3_body_past_its_length_on_an_open_stream_is_refused_and_zion_keeps_s
     for route in ["open", "waf", "framed"] {
         let path = format!("/{route}/held");
         let status = tokio::time::timeout(
-            Duration::from_secs(10),
+            HANG,
             h3_post_parts(port, &path, &["10"], &[1000], Duration::ZERO, false),
         )
         .await
@@ -1040,7 +1037,7 @@ async fn a_zero_length_h3_data_frame_does_not_end_the_body() {
                 }
                 let path = format!("/{route}/{case}-{}", gap.as_millis());
                 let status = tokio::time::timeout(
-                    Duration::from_secs(10),
+                    HANG,
                     h3_post_frames(port, &path, declared, parts, gap, end),
                 )
                 .await
@@ -1066,7 +1063,7 @@ async fn a_zero_length_h3_data_frame_does_not_end_the_body() {
                 }
                 let path = format!("/{route}/{case}-{}", gap.as_millis());
                 let status = tokio::time::timeout(
-                    Duration::from_secs(10),
+                    HANG,
                     h3_post_frames(port, &path, &[declared], parts, gap, End::Fin),
                 )
                 .await
