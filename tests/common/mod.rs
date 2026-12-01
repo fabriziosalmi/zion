@@ -1,30 +1,70 @@
 //! Helpers shared by the integration tests that boot the real binary.
 
-use std::collections::HashSet;
 use std::net::TcpListener;
-use std::sync::{LazyLock, Mutex};
+use std::ops::Range;
+use std::sync::Mutex;
 
-static HANDED_OUT: LazyLock<Mutex<HashSet<u16>>> = LazyLock::new(Mutex::default);
+/// Where the ports come from: below what the kernel gives to outgoing connections and to
+/// `bind(:0)` (from 32768 on Linux, 49152 on macOS and Windows), so neither can take one.
+const PORTS: Range<u16> = 10_240..32_768;
 
-/// A TCP port that was free a moment ago and that this process has not handed out before.
+/// A block of [`PORTS`] is this many: the guard's, and the ports handed out.
+const BLOCK: u16 = 64;
+
+/// A block of ports that belongs to this process for as long as it lives: it listens on the first
+/// one, and no other process can. The kernel drops the claim with the process, however it ends.
+struct Block {
+    _guard: TcpListener,
+    left: Range<u16>,
+}
+
+static BLOCKS: Mutex<Vec<Block>> = Mutex::new(Vec::new());
+
+/// A port no other caller of this function is given, in this process or in another one running at
+/// the same time, and on which nothing listens.
 ///
-/// Binding port 0 and dropping the listener hands the port back to the kernel, which is free to
-/// give the very same one to the next caller. Tests run on parallel threads, so two of them would
-/// then configure two daemons with one port: the second daemon fails to bind (the admin API is
-/// "disabled", a listener is "unavailable") and the test talks to the OTHER test's daemon. Never
-/// returning a port twice in a process closes that gap; a collision with some other process is
-/// still possible, which is why the daemon-booting helpers also check the daemon's log.
+/// It is not bound to find that out. A socket that was can live on in a child spawned by another
+/// thread at that moment (on macOS for as long as the child does), and the daemon the port is for
+/// then finds it in use.
 pub fn free_port() -> u16 {
+    // a test that panics while it holds the lock leaves the blocks as they were
+    let mut blocks = BLOCKS.lock().unwrap_or_else(|e| e.into_inner());
     loop {
-        let port = TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
-        if HANDED_OUT.lock().unwrap().insert(port) {
-            return port;
+        match blocks.last_mut().and_then(|b| b.left.next()) {
+            Some(port) if nothing_listens(port) => return port,
+            Some(_) => {}
+            None => blocks.push(claim_block()),
         }
     }
+}
+
+fn claim_block() -> Block {
+    let count = (PORTS.end - PORTS.start) / BLOCK;
+    // Two test binaries run one after the other start apart: what the first left behind (a child
+    // still dying, a connection in TIME_WAIT) is not where the second looks first.
+    let first = (std::process::id().wrapping_mul(37) % u32::from(count)) as u16;
+    (0..count)
+        .map(|i| PORTS.start + (first + i) % count * BLOCK)
+        .find_map(|start| {
+            let guard = TcpListener::bind(("127.0.0.1", start)).ok()?;
+            Some(Block {
+                _guard: guard,
+                left: start + 1..start + BLOCK,
+            })
+        })
+        .unwrap_or_else(|| panic!("every block of ports in {PORTS:?} is taken"))
+}
+
+#[cfg(unix)]
+fn nothing_listens(port: u16) -> bool {
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_secs(1)).is_err()
+}
+
+/// Windows retries a refused connection for seconds, and there a child does not inherit sockets.
+#[cfg(not(unix))]
+fn nothing_listens(port: u16) -> bool {
+    TcpListener::bind(("127.0.0.1", port)).is_ok()
 }
 
 /// The daemon's log once it holds `needle`, or panics with the log after `within`.
