@@ -74,6 +74,7 @@ ignore = [
     # NOTE: RUSTSEC-2024-0437 (`protobuf 2.x` via prometheus → aimp_node) RESOLVED 2026-10-02:
     # aimp#22 dropped prometheus' `protobuf` feature and zion pins that aimp revision.
     { id = "RUSTSEC-2026-0319", reason = "[review by 2027-01-01; added 2026-10-02] `anymap2` is unmaintained (informational advisory, no vulnerability, no patched version; `anymap3` is the suggested successor). Pulled in only via liquid → tract-linalg, a BUILD dependency of tract-onnx, under the experimental `ml-waf` feature (off by default); it does not run in the zion binary. Re-evaluate when tract drops liquid or moves to anymap3." },
+    { id = "RUSTSEC-2026-0620", reason = "[review by 2027-01-01; added 2026-12-01] `curve25519-dalek` 4.1.3 (aimp_node, --features sovereign-aimp, off by default and not in the release binaries): wrong scalar multiplication on the AVX-512 backend, which 4.0.0-4.1.3 reach only when compiled on nightly. zion builds on stable 1.88 and the nightly jobs (fuzz, concurrency) do not enable sovereign-aimp. Fixed in 5.1.0, which needs aimp_node to move ed25519-dalek, x25519-dalek and snow." },
     # NOTE: RUSTSEC-2024-0320 (`yaml-rust` via `config 0.13.4` → aimp_node) was
     # RESOLVED by aimp#14: the config loader moved behind aimp's `cli` feature
     # and zion now depends with `default-features = false`, so `config` — and
