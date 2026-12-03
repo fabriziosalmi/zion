@@ -568,7 +568,7 @@ mod redact_tests {
         for (url, shown) in [
             ("http://user:pw@host:80/p@th", "http://host:80/p@th"),
             ("https://token@api.internal", "https://api.internal"),
-            ("http://u:p%40ss@h:1", "http://h:1"),
+            ("http://u:p%40ss@h:1", "http://h:1"), // l0git: ignore creds_in_url reason: fixture for the test that userinfo is dropped from a shown URL
             // an `@` after the authority is not userinfo
             ("http://host/path?to=a@b", "http://host/path?to=a@b"),
             ("http://host?next=x@y", "http://host?next=x@y"),
