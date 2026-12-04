@@ -11,6 +11,11 @@ RUN cargo build --release --locked
 FROM debian:bookworm-slim@sha256:f9c6a2fd2ddbc23e336b6257a5245e31f996953ef06cd13a59fa0a1df2d5c252
 RUN apt-get update && apt-get install -y ca-certificates curl && rm -rf /var/lib/apt/lists/*
 COPY --from=builder /build/target/release/zion /usr/local/bin/zion
+# Unprivileged runtime user. Binding 443 and 80 needs no capability: Docker sets
+# net.ipv4.ip_unprivileged_port_start=0 inside the container network namespace.
+RUN groupadd --system --gid 10001 zion && \
+    useradd  --system --uid 10001 --gid zion --no-create-home --shell /usr/sbin/nologin zion
+USER 10001:10001
 EXPOSE 443 80
 HEALTHCHECK --interval=10s --timeout=3s --retries=3 \
     CMD curl -fsk https://localhost:443/healthz || exit 1
