@@ -115,6 +115,17 @@ A chain that does not verify says nothing about the rule, so it gets no warning.
 
 What the check does not see: a browser builds its own path and can pick another one than zion's, for example through a different cross-certificate; CA certificates in the file that are not on the path zion built are not read; and a root that the Chrome Root Store has and Mozilla's list does not makes the chain "not verifiable" here.
 
+## Post-quantum key exchange
+
+zion's TLS, on both sides, uses rustls with the aws-lc-rs provider, which zion installs as the process default at start. The groups it offers and accepts, in this order, are `X25519MLKEM768` (hybrid: ML-KEM-768 with X25519), `X25519`, `secp256r1` and `secp384r1`.
+
+- **Client to zion**: a client that offers `X25519MLKEM768` gets it; one that offers `X25519` and not the hybrid group gets `X25519`. Measured with OpenSSL 4.1 `s_client` (default groups, and `-groups X25519`) against the HTTPS listener. HTTP/3 uses the same server configuration and was not measured.
+- **zion to upstream**: every upstream TLS client is built with rustls `ClientConfig::builder()` (zion's own for an upstream with `ca_path` or a client certificate, hyper-rustls' `with_webpki_roots()` otherwise), which takes that process default, so zion offers `X25519MLKEM768` first. Measured: proxied requests to an upstream with `ca_path` and to an mTLS upstream offered and agreed `X25519MLKEM768` (`openssl s_server -trace` as the upstream). The `ring` feature of `hyper-rustls` in `Cargo.toml` does not change the provider in use (`ring` is in the build through other crates anyway). The path to a public upstream verified with the Mozilla roots was not measured.
+
+Signatures and certificates stay classical (ECDSA, RSA): only the key exchange is post-quantum.
+
+How many client handshakes agreed each group is on `/metrics`: see [Key-exchange group per handshake](#key-exchange-group-per-handshake).
+
 ## Session resumption & 0-RTT
 
 Zion configures aggressive session resumption by default:
