@@ -81,6 +81,10 @@ fastrand = "2"
 
 # Upstream TLS root CAs (embedded Mozilla bundle — deterministic, no system dep)
 webpki-roots = "1.0"
+# Path building for the served-chain check (Chrome's P-256 CA rule, src/tls_p256.rs).
+# Already in the graph through rustls at the same version (0.103.16): direct only so the
+# verified path (its intermediates and anchor) can be read; no new crate.
+rustls-webpki = "0.103"
 
 # Upstream HTTPS connector — enables HTTP/2 multiplexing to TLS upstreams
 hyper-rustls = { version = "0.27", features = ["http1", "http2", "webpki-roots", "ring"], default-features = false }

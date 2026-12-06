@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The served certificate's expiry and failed certificate reloads are on `/metrics`, with the
-//! real binary and its file watcher.
+//! The served certificate's expiry, failed certificate reloads and the chain check of
+//! Chrome's P-256 CA rule are on `/metrics`, with the real binary and its file watcher.
 //!
 //! A reload that failed was only an `eprintln!` (zion kept serving the previous certificate), and
 //! the expiry was computed every minute but exported nowhere: neither could be alerted on.
@@ -118,6 +118,21 @@ fn certificate_expiry_and_failed_reloads_are_on_metrics() {
     let zion = Zion(child, dir.clone());
     let failures = "zion_tls_reload_failures";
     let expiry = "zion_tls_cert_expiry_timestamp_seconds";
+    // The chain check (Chrome's P-256 CA rule) runs at every served load: a self-signed
+    // certificate does not verify to a public root, so it is "not verifiable", with no
+    // `zion_tls_chain_p256_ca` series and an info line in the log each time.
+    let verifiable = format!(
+        "zion_tls_chain_verifiable{{cert_path=\"{}\"}}",
+        cert.display()
+    );
+    let p256_ca = format!("zion_tls_chain_p256_ca{{cert_path=\"{}\"}}", cert.display());
+    let log = dir.join("zion.log");
+    let checks_logged = || {
+        std::fs::read_to_string(&log)
+            .unwrap_or_default()
+            .matches("chain not checked for Chrome's P-256 CA rule")
+            .count()
+    };
 
     // At boot: the served certificate's notAfter, about 3 days out; no failure yet.
     let at_boot = wait_metric(https, expiry, |v| v > 0).expect("zion answers /metrics");
@@ -126,6 +141,17 @@ fn certificate_expiry_and_failed_reloads_are_on_metrics() {
         "expiry {at_boot} is not about 3 days from now"
     );
     assert_eq!(metric(https, failures), Some(0));
+    assert_eq!(
+        metric(https, &verifiable),
+        Some(0),
+        "self-signed: not verifiable"
+    );
+    assert_eq!(
+        metric(https, &p256_ca),
+        None,
+        "no P-256 verdict without a verified chain"
+    );
+    assert_eq!(checks_logged(), 1, "checked once at boot");
 
     // A certificate file that does not parse: the reload fails, is counted, and the previous
     // certificate (and its expiry) stays.
@@ -153,5 +179,16 @@ fn certificate_expiry_and_failed_reloads_are_on_metrics() {
         (now() + 9 * DAY..now() + 11 * DAY).contains(&renewed),
         "expiry {renewed} after the reload is not about 10 days from now"
     );
+    // The reload that served the new pair checked its chain again (the failed one did not).
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while checks_logged() < 2 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(
+        checks_logged() >= 2,
+        "the reload checks the chain: {} check line(s)",
+        checks_logged()
+    );
+    assert_eq!(metric(https, &verifiable), Some(0));
     drop(zion);
 }

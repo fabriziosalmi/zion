@@ -2,7 +2,7 @@
 
 Zion is a single async Rust binary built on Tokio, Hyper, and rustls.
 <!-- zion-stats:modules-lines (kept in sync by scripts/update-readme-stats.sh) -->
-89 modules, ~98,400 lines of Rust.
+90 modules, ~99,200 lines of Rust.
 
 ## Module map
 
@@ -66,6 +66,7 @@ src/
 ├── compress.rs    # Opt-in gzip/brotli response compression (ADR-0025; the codecs need `--features compress`)
 ├── pem.rs         # PEM files read through `rustls::pki_types`
 ├── crl.rs         # When a certificate revocation list says it will be replaced (`nextUpdate`)
+├── tls_p256.rs    # Whether a served certificate chain has a P-256 CA certificate (Chrome's rule from 2027-03-15)
 ├── ktls.rs        # kTLS post-handshake offload (Linux, feature: --features ktls)
 ├── tls_fp.rs      # JA4 TLS client fingerprinting, allowlist and User-Agent check (feature: --features tls-fingerprint)
 ├── waf_ml.rs      # ML-augmented WAF scoring (feature: --features ml-waf)
