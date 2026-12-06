@@ -146,6 +146,12 @@ The early data flag is consumed via an `AtomicBool` on first request per connect
 
 TLS handshakes are limited to 10 seconds. Connections that do not complete the handshake within this window are dropped. Failed handshakes are counted in `zion_tls_handshake_errors`.
 
+## Key-exchange group per handshake
+
+Every TLS handshake completed on the HTTPS (TCP) listener is counted by the key-exchange group it agreed on, in `zion_tls_handshake_key_exchange_total{group}`. The server offers the groups of rustls' aws-lc-rs provider, in this order: `X25519MLKEM768` (hybrid post-quantum: ML-KEM-768 with X25519), `X25519`, `secp256r1`, `secp384r1`. `group="none"` counts a resumed TLS 1.2 session, which has no key exchange; `group="other"` a group outside these four.
+
+HTTP/3 handshakes are not counted: quinn does not expose the group it agreed on (quinn-proto 0.11 has it only behind a private test feature). Neither are the admin listener's.
+
 ## ACME auto-renewal
 
 > The full guide — first-boot issuance, the bootstrap cert, HTTP-01, renewal and

@@ -1792,6 +1792,7 @@ impl Metrics {
         // tracing internals.
         crate::observability::render_counters(&mut out);
         crate::crl::render(&mut out);
+        crate::tls::render_kx_groups(&mut out);
         {
             let mut chains = String::new();
             crate::tls_p256::render(&mut chains, &escape_label);
