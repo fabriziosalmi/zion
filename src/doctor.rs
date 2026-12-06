@@ -807,7 +807,7 @@ waf = true
         };
         let cfg: crate::config::ZionConfig = toml::from_str(&format!(
             "[server]\nlisten_http = \"0.0.0.0:80\"\nlisten_https = \"0.0.0.0:443\"\n\
-             [tls]\ncert_path = \"{}\"\nkey_path = \"/k\"\n\
+             [tls]\ncert_path = '{}'\nkey_path = \"/k\"\n\
              [upstreams]\nbe = \"http://127.0.0.1:8000\"\n\
              [[route]]\npath = \"/{{*rest}}\"\nupstream = \"be\"\n",
             fixture("leaf-via-p256-intermediate.pem")
