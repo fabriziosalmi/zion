@@ -3531,8 +3531,8 @@ mod tests {
             semantic_errors(&c).join("\n")
         };
         for up in [
-            "url = \"ftp://deploy:s3cr3t@files.internal\"",
-            "url = \"http://deploy:s3cr3t@backend.internal\"\ntls = true",
+            "url = \"ftp://deploy:s3cr3t@files.internal\"", // l0git: ignore creds_in_url reason: the test asserts this upstream URL is refused
+            "url = \"http://deploy:s3cr3t@backend.internal\"\ntls = true", // l0git: ignore creds_in_url reason: the test asserts this upstream URL is refused
         ] {
             let e = errs(up);
             assert!(!e.is_empty(), "{up} is refused");

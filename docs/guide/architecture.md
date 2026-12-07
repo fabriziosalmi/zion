@@ -2,7 +2,7 @@
 
 Zion is a single async Rust binary built on Tokio, Hyper, and rustls.
 <!-- zion-stats:modules-lines (kept in sync by scripts/update-readme-stats.sh) -->
-89 modules, ~98,400 lines of Rust.
+91 modules, ~99,600 lines of Rust.
 
 ## Module map
 
@@ -56,6 +56,7 @@ src/
 ├── handshake_rate.rs # Per-IP new-TLS-handshake rate limit (token bucket; IPv6 keyed per /64), enforced at accept
 ├── h2_guard.rs    # Per-connection bound on HTTP/2 control frames, and the client-preface check when ALPN chose h2
 ├── h2_stream.rs   # HTTP/2 and HTTP/3 responses a client does not read: the send deadline per stream, the static-file slots per connection, bodies in 64 KiB pieces
+├── send_deadline.rs # Runs an HTTP/1.1 connection or an HTTP/2 stream under that deadline, polling it only when it was woken
 ├── static_budget.rs # What static responses may hold at once: per connection, per client address and for the whole process
 ├── linger.rs      # Lingering close for HTTP/1.1: a client still sending a body when zion answers gets the answer
 ├── upstream_body.rs # The request body as sent upstream: the route's `max_body_mb` and the no-progress deadline
@@ -66,6 +67,7 @@ src/
 ├── compress.rs    # Opt-in gzip/brotli response compression (ADR-0025; the codecs need `--features compress`)
 ├── pem.rs         # PEM files read through `rustls::pki_types`
 ├── crl.rs         # When a certificate revocation list says it will be replaced (`nextUpdate`)
+├── tls_p256.rs    # Whether a served certificate chain has a P-256 CA certificate (Chrome's rule from 2027-03-15)
 ├── ktls.rs        # kTLS post-handshake offload (Linux, feature: --features ktls)
 ├── tls_fp.rs      # JA4 TLS client fingerprinting, allowlist and User-Agent check (feature: --features tls-fingerprint)
 ├── waf_ml.rs      # ML-augmented WAF scoring (feature: --features ml-waf)

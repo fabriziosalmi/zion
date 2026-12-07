@@ -1792,6 +1792,12 @@ impl Metrics {
         // tracing internals.
         crate::observability::render_counters(&mut out);
         crate::crl::render(&mut out);
+        crate::tls::render_kx_groups(&mut out);
+        {
+            let mut chains = String::new();
+            crate::tls_p256::render(&mut chains, &escape_label);
+            out.extend_from_slice(chains.as_bytes());
+        }
         {
             let mut bulkheads = String::new();
             crate::bulkhead::render(&mut bulkheads, &escape_label);
@@ -2479,7 +2485,7 @@ mod tests {
     fn the_snapshot_never_shows_upstream_credentials() {
         let rows = [
             UpstreamRow {
-                url: "http://deploy:s3cr3t-pass@backend.internal:8080",
+                url: "http://deploy:s3cr3t-pass@backend.internal:8080", // l0git: ignore creds_in_url reason: fixture for the test that the snapshot never shows upstream credentials
                 healthy: true,
                 latency_us: 120,
             },

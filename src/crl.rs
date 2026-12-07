@@ -151,7 +151,7 @@ pub fn next_update(der: &[u8]) -> Option<u64> {
 }
 
 /// One DER element with tag `tag`: `(what follows it, its content)`.
-fn tlv(buf: &[u8], tag: u8) -> Option<(&[u8], &[u8])> {
+pub(crate) fn tlv(buf: &[u8], tag: u8) -> Option<(&[u8], &[u8])> {
     let (&t, rest) = buf.split_first()?;
     if t != tag {
         return None;

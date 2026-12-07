@@ -124,9 +124,9 @@ pub fn spawn_renewal_task(
                                     "acme",
                                     "TLS hot-reloaded with new certificate",
                                 );
-                                let cert_path = tls_config.cert_path.clone();
+                                let served = tls_config.clone();
                                 let _ = tokio::task::spawn_blocking(move || {
-                                    crate::tls::note_served_cert(&cert_path)
+                                    crate::tls::note_served_certs(&served)
                                 })
                                 .await;
                             }

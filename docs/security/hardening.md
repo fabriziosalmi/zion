@@ -323,10 +323,14 @@ Three bounds apply:
   `H3_REQUEST_CANCELLED`) and the connection and its other streams go on; HTTP/1.1 cannot cancel
   one response, so its connection is closed. Its file, its buffers, its slot and share and its
   upstream connection are freed, static and proxied routes alike. On HTTP/1.1 a piece counts as
-  taken once the kernel has taken it into the socket's buffer, and the deadline is checked
-  before the connection is polled again: polled first, a connection on macOS found room the
-  kernel had made in that buffer without waking it, handed over one more piece, and so closed at
-  6.0 s under a 3 s deadline instead of 3.0 s. A body is handed to the HTTP/2 library in pieces of at most 64 KiB, and HTTP/3
+  taken once the kernel has taken it into the socket's buffer. The connection is polled only when
+  something woke it, never on a wake-up of the deadline's own timer alone, and a deadline that
+  has passed is checked before a connection woken at that instant is polled: polled without a
+  wake-up, a connection found room the kernel had made in that buffer, handed over one more piece
+  with nothing taken, and so was closed a deadline late (on macOS at 6.0 s under a 3 s deadline
+  instead of 3.0 s; on Linux, under a 2 s deadline, 5 and 14 of two series of 128 proxied
+  downloads were closed 4.1 to 5.1 s after the client's last read, and none of the same 256 since,
+  all closed within 3.02 s). A body is handed to the HTTP/2 library in pieces of at most 64 KiB, and HTTP/3
   sends at most 64 KiB at a time, whatever the size of the body's chunks: the library takes a
   piece as soon as the window has room for one byte of it, so a larger chunk (a static file read
   whole is one chunk of up to 576 KiB, a proxied chunk can be hundreds of KiB) had to be taken
@@ -374,8 +378,9 @@ end). A proxied download of 768 KiB whose upstream sends it in one write, read
 in, 448 KiB in, though the client never stopped reading. Over HTTP/1.1, 21 clients of one address
 that stop reading a 32 MiB file (a 16 MiB share, `send_stall_secs = 3`) have their connections
 closed at the deadline, and a 22nd request from the address, waiting for the share, is answered
-`200` 3.03 s in (without the deadline, `503` at 11.1 s); a proxied 16 MiB download not read for
-4 s gets 450,917 bytes and the close (all of it without the deadline); a reader that takes 64 KiB
+`200` 3.03 s in (without the deadline, `503` at 11.1 s); a proxied 16 MiB download its client
+stops reading is closed 2.97 s after the client's last read (the kernels take bytes for a while
+after it), 516,423 bytes in (all of it without the deadline); a reader that takes 64 KiB
 every 300 ms through a 16 KiB receive buffer gets all of a 2 MiB file in 8.1 s under a 2 s
 deadline (cut at 4.3 s, 1 MiB in, with a deadline counted from the first piece). A client that reads 64 KiB every 400 ms
 outlasts a 2 s deadline on HTTP/2 and HTTP/3. When the address's share is held by streams that do

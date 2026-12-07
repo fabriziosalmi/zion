@@ -118,6 +118,7 @@ fn collect_checks(p: &crate::bootstrap::Platform) -> Vec<Check> {
                 checks.push(Check::ok("config", format!("{path} parses and validates")));
                 checks.push(check_upstreams_reachable(&cfg));
                 checks.push(check_security_posture(&cfg));
+                checks.push(check_tls_chains(&cfg.tls));
             }
             Err(e) => checks.push(Check::fail(
                 "config",
@@ -232,6 +233,62 @@ fn check_security_posture(cfg: &crate::config::ZionConfig) -> Check {
             "intentional? set server.rate_limit_rps and/or a route waf_profile to harden",
         )
     }
+}
+
+/// Chrome's ECDSA P-256 CA rule (Chrome Root Program, 2026-12-03): from 2027-03-15 Chrome
+/// blocks a server certificate whose chain to a root has a CA certificate with a P-256 key.
+/// Each served certificate file is checked as the daemon does at every load
+/// ([`crate::tls_p256`]): **Warn** when one is affected, before and after that date (zion
+/// serves it either way: the browser is what refuses it); a chain that does not verify to a
+/// root of the Mozilla list zion carries is reported as not verifiable, without a warning.
+fn check_tls_chains(tls: &crate::config::TlsConfig) -> Check {
+    use crate::tls_p256::Outcome;
+    let files = crate::tls_p256::served_files(tls);
+    let results: Vec<(&str, Outcome)> = files
+        .iter()
+        .map(|path| (*path, crate::tls_p256::check_file(path)))
+        .collect();
+    chain_check_from(&results)
+}
+
+/// The doctor line for the outcome of each served file. Pure + unit-tested.
+fn chain_check_from(results: &[(&str, crate::tls_p256::Outcome)]) -> Check {
+    use crate::tls_p256::Outcome;
+    const NAME: &str = "tls chain p-256";
+    let mut affected = Vec::new();
+    let mut fine = 0;
+    let mut unverifiable = Vec::new();
+    for (path, outcome) in results {
+        match outcome {
+            Outcome::Affected(names) => affected.push(format!("{path}: {}", names.join(", "))),
+            Outcome::NotAffected => fine += 1,
+            Outcome::NotVerifiable(why) => unverifiable.push(format!("{path} ({why})")),
+        }
+    }
+    let mut detail = format!("{} certificate file(s): {fine} not affected", results.len());
+    if !unverifiable.is_empty() {
+        detail.push_str(&format!("; not verifiable: {}", unverifiable.join("; ")));
+    }
+    if affected.is_empty() {
+        return Check::ok(NAME, detail);
+    }
+    let when = match crate::tls_p256::level_at(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0),
+    ) {
+        crate::tls_p256::Level::Warn => "Chrome blocks these chains from 2027-03-15",
+        crate::tls_p256::Level::Error => "Chrome has blocked these chains since 2027-03-15",
+    };
+    Check::warn(
+        NAME,
+        format!(
+            "CA certificate(s) with an ECDSA P-256 key: {}; {detail}",
+            affected.join("; ")
+        ),
+        format!("{when}: install a chain whose intermediates and root use P-384 or RSA keys (the leaf key does not matter)"),
+    )
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -706,6 +763,59 @@ waf = true
 "#;
         let cfg2: crate::config::ZionConfig = toml::from_str(hardened).unwrap();
         assert_eq!(check_security_posture(&cfg2).status, Status::Ok);
+    }
+
+    #[test]
+    fn tls_chain_check_warns_only_for_an_affected_chain() {
+        use crate::tls_p256::Outcome;
+        let ok = chain_check_from(&[
+            ("/a.crt", Outcome::NotAffected),
+            ("/b.crt", Outcome::NotVerifiable("self-signed".into())),
+        ]);
+        assert_eq!(ok.status, Status::Ok, "{ok:?}");
+        assert!(
+            ok.detail.contains("1 not affected") && ok.detail.contains("/b.crt (self-signed)"),
+            "{ok:?}"
+        );
+        let bad = chain_check_from(&[
+            ("/a.crt", Outcome::NotAffected),
+            (
+                "/c.crt",
+                Outcome::Affected(vec!["intermediate \"CN=WE2\"".into()]),
+            ),
+        ]);
+        assert_eq!(bad.status, Status::Warn, "{bad:?}");
+        assert!(
+            bad.detail.contains("/c.crt: intermediate \"CN=WE2\""),
+            "{bad:?}"
+        );
+        assert!(
+            bad.fix.as_deref().unwrap().contains("2027-03-15"),
+            "{bad:?}"
+        );
+    }
+
+    /// The check reads the configured files: a P-256 intermediate under a private root is not
+    /// verifiable against the Mozilla list, so it is not a warning.
+    #[test]
+    fn tls_chain_check_reads_the_configured_files() {
+        let fixture = |f: &str| {
+            format!(
+                "{}/tests/fixtures/tls_chain/{f}",
+                env!("CARGO_MANIFEST_DIR")
+            )
+        };
+        let cfg: crate::config::ZionConfig = toml::from_str(&format!(
+            "[server]\nlisten_http = \"0.0.0.0:80\"\nlisten_https = \"0.0.0.0:443\"\n\
+             [tls]\ncert_path = '{}'\nkey_path = \"/k\"\n\
+             [upstreams]\nbe = \"http://127.0.0.1:8000\"\n\
+             [[route]]\npath = \"/{{*rest}}\"\nupstream = \"be\"\n",
+            fixture("leaf-via-p256-intermediate.pem")
+        ))
+        .unwrap();
+        let c = check_tls_chains(&cfg.tls);
+        assert_eq!(c.status, Status::Ok, "{c:?}");
+        assert!(c.detail.contains("not verifiable"), "{c:?}");
     }
 
     #[test]
