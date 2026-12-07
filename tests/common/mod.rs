@@ -2,13 +2,43 @@
 
 use std::net::TcpListener;
 use std::ops::Range;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
-/// Where the ports come from: below what the kernel gives to outgoing connections and to
-/// `bind(:0)` (from 32768 on Linux, 49152 on macOS and Windows), so neither can take one.
-const PORTS: Range<u16> = 10_240..32_768;
+/// Where the ports come from: from 10240 up to where the kernel's range for outgoing connections
+/// and `bind(:0)` starts, so neither can take one, and never past 32768 (where that range starts
+/// on Linux by default; 49152 on macOS and Windows).
+fn ports() -> Range<u16> {
+    static PORTS: OnceLock<Range<u16>> = OnceLock::new();
+    PORTS
+        .get_or_init(|| {
+            let end = ephemeral_start().map_or(32_768, |start| start.min(32_768));
+            assert!(
+                end >= 10_240 + 4 * BLOCK,
+                "the kernel's range for outgoing ports starts at {end}: too low to leave test \
+                 ports below it from 10240"
+            );
+            10_240..end
+        })
+        .clone()
+}
 
-/// A block of [`PORTS`] is this many: the guard's, and the ports handed out.
+/// Where the kernel's range for outgoing ports starts, where it can be read.
+fn ephemeral_start() -> Option<u16> {
+    let text = if cfg!(target_os = "linux") {
+        std::fs::read_to_string("/proc/sys/net/ipv4/ip_local_port_range").ok()?
+    } else if cfg!(target_os = "macos") {
+        let out = std::process::Command::new("sysctl")
+            .args(["-n", "net.inet.ip.portrange.first"])
+            .output()
+            .ok()?;
+        String::from_utf8(out.stdout).ok()?
+    } else {
+        return None;
+    };
+    text.split_whitespace().next()?.parse().ok()
+}
+
+/// A block of [`ports`] is this many: the guard's, and the ports handed out.
 const BLOCK: u16 = 64;
 
 /// A block of ports that belongs to this process for as long as it lives: it listens on the first
@@ -39,12 +69,13 @@ pub fn free_port() -> u16 {
 }
 
 fn claim_block() -> Block {
-    let count = (PORTS.end - PORTS.start) / BLOCK;
+    let ports = ports();
+    let count = (ports.end - ports.start) / BLOCK;
     // Two test binaries run one after the other start apart: what the first left behind (a child
     // still dying, a connection in TIME_WAIT) is not where the second looks first.
     let first = (std::process::id().wrapping_mul(37) % u32::from(count)) as u16;
     (0..count)
-        .map(|i| PORTS.start + (first + i) % count * BLOCK)
+        .map(|i| ports.start + (first + i) % count * BLOCK)
         .find_map(|start| {
             let guard = TcpListener::bind(("127.0.0.1", start)).ok()?;
             Some(Block {
@@ -52,13 +83,17 @@ fn claim_block() -> Block {
                 left: start + 1..start + BLOCK,
             })
         })
-        .unwrap_or_else(|| panic!("every block of ports in {PORTS:?} is taken"))
+        .unwrap_or_else(|| panic!("every block of ports in {ports:?} is taken"))
 }
 
+/// Only a refused connection says so: one that times out is a listener whose queue is full.
 #[cfg(unix)]
 fn nothing_listens(port: u16) -> bool {
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
-    std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_secs(1)).is_err()
+    matches!(
+        std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_secs(1)),
+        Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused
+    )
 }
 
 /// Windows retries a refused connection for seconds, and there a child does not inherit sockets.

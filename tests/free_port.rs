@@ -10,16 +10,20 @@
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::TcpListener;
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 mod common;
 use common::free_port;
 
 /// Set in the process the test of the listeners runs in.
 const CHILD_ALONE: &str = "ZION_TEST_PORTS_ALONE";
+
+/// Set in the process the test of the full listener runs in.
+const CHILD_FULL: &str = "ZION_TEST_PORTS_FULL";
 
 /// Set in the child processes of the test across processes: how many ports to print.
 const CHILD_PORTS: &str = "ZION_TEST_PRINT_PORTS";
@@ -127,6 +131,56 @@ fn a_free_port_is_never_one_on_which_something_listens() {
     assert!(
         handed.is_empty(),
         "handed out while listened on: {handed:?}"
+    );
+}
+
+#[test]
+fn a_free_port_is_never_one_whose_listener_has_a_full_queue() {
+    // In a process of its own, for the same reason as the test above.
+    if std::env::var_os(CHILD_FULL).is_none() {
+        let out = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "a_free_port_is_never_one_whose_listener_has_a_full_queue",
+            ])
+            .env(CHILD_FULL, "1")
+            .output()
+            .expect("run this test binary again");
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success() && said.contains("1 passed"), "{said}");
+        return;
+    }
+    // the next port handed out is the one after this one
+    let port = free_port();
+    let full = SocketAddr::from(([127, 0, 0, 1], port + 1));
+    let socket = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::STREAM, None).unwrap();
+    socket.bind(&full.into()).expect("bind the next port");
+    socket.listen(0).unwrap();
+    // Connections nobody accepts, until one is not answered: the kernel then drops a new
+    // connection's SYN instead of refusing it (measured on Linux and macOS).
+    let mut held = Vec::new();
+    let timed_out =
+        (0..1000).any(
+            |_| match TcpStream::connect_timeout(&full, Duration::from_millis(300)) {
+                Ok(stream) => {
+                    held.push(stream);
+                    false
+                }
+                Err(e) => {
+                    assert_eq!(e.kind(), std::io::ErrorKind::TimedOut, "{e}");
+                    true
+                }
+            },
+        );
+    assert!(
+        timed_out,
+        "the queue of {full} never filled: {} connections",
+        held.len()
+    );
+    let next: Vec<u16> = (0..100).map(|_| free_port()).collect();
+    assert!(
+        !next.contains(&full.port()),
+        "{full} handed out while a listener with a full queue holds it"
     );
 }
 
