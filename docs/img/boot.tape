@@ -4,7 +4,7 @@
 # cert) before invoking vhs. Do not run this tape directly.
 Output "/tmp/zion-boot-shot/boot.gif"
 Set Width 1220
-Set Height 1040
+Set Height 1100
 Set FontSize 15
 Set Padding 20
 Type "ZION_CONFIG=/tmp/zion-boot-shot/zion.toml ./target/release/zion"
