@@ -57,7 +57,7 @@ use http_body_util::BodyExt;
 use hyper::body::{Body, Frame, SizeHint};
 use hyper::Response;
 use tokio::sync::Semaphore;
-use tokio::time::{Instant, Sleep};
+use tokio::time::Instant;
 
 use crate::http_util::ZionBody;
 use crate::static_budget::{Need, StaticSlot};
@@ -240,49 +240,16 @@ pub(crate) async fn serve_http1<F: Future>(conn: F, stream: &Stream) -> Option<F
 
 /// Drive `fut` to its end, or until `stream` has a piece that waited for the client past its
 /// deadline: `true` then, and `fut` is dropped on return.
-///
-/// The timer exists only while a piece waits, and is moved only when it fires: a response
-/// that keeps moving costs one wake-up per deadline, not one timer per piece.
 #[cfg(test)]
 async fn until_stalled<F: Future<Output = ()>>(fut: F, stream: &Stream) -> bool {
     unless_stalled(fut, stream).await.is_none()
 }
 
-/// [`until_stalled`]: `fut`'s output, or `None` when a piece waited past the deadline.
+/// [`until_stalled`]: `fut`'s output, or `None` when a piece waited past the deadline. `fut` is
+/// polled only when it was woken, never on a wake-up of the deadline's timer alone
+/// ([`crate::send_deadline`]).
 async fn unless_stalled<F: Future>(fut: F, stream: &Stream) -> Option<F::Output> {
-    tokio::pin!(fut);
-    let mut timer: Option<Pin<Box<Sleep>>> = None;
-    std::future::poll_fn(|cx| {
-        // A deadline that has passed with nothing taken ends it before `fut` is polled again:
-        // polled, an HTTP/1.1 connection can find room the kernel made in its socket buffer
-        // without waking it (macOS grows the buffer of a connection whose peer reads nothing),
-        // hand over one more piece, and so push the deadline back with no byte taken.
-        if let (Some(t), Some(deadline)) = (timer.as_mut(), stream.stall_deadline()) {
-            if t.deadline() >= deadline && t.as_mut().poll(cx).is_ready() {
-                return Poll::Ready(None);
-            }
-        }
-        if let Poll::Ready(out) = fut.as_mut().poll(cx) {
-            return Poll::Ready(Some(out));
-        }
-        // Everything that starts or ends a wait runs inside the poll above (hyper polls the
-        // body there), so the state read here is the state the stream is left in.
-        let Some(deadline) = stream.stall_deadline() else {
-            return Poll::Pending;
-        };
-        let timer = timer.get_or_insert_with(|| Box::pin(tokio::time::sleep_until(deadline)));
-        loop {
-            if timer.as_mut().poll(cx).is_pending() {
-                return Poll::Pending;
-            }
-            if timer.deadline() >= deadline {
-                return Poll::Ready(None); // the piece now waiting is the one it was set for
-            }
-            // It fired for an earlier piece, which the client took: wait for this one.
-            timer.as_mut().reset(deadline);
-        }
-    })
-    .await
+    crate::send_deadline::unless_stalled(fut, || stream.stall_deadline()).await
 }
 
 /// Run `request`, an HTTP/3 request of the QUIC connection `conn`, as a stream of it: a static
@@ -560,6 +527,7 @@ impl Body for Watched {
 mod tests {
     use super::*;
     use http_body_util::{Full, StreamBody};
+    use tokio::time::Sleep;
 
     /// A stream joined to a connection whose deadline is `secs`.
     fn stream(secs: u64) -> Arc<Stream> {
@@ -633,6 +601,127 @@ mod tests {
             took >= Duration::from_secs(16) && took < Duration::from_secs(17),
             "the timer set for the first piece fired at 10 s and must have moved to 16 s: {took:?}"
         );
+    }
+
+    /// A connection that hands the body's next piece over every time it is polled, woken or
+    /// not, as an HTTP/1.1 connection that finds room in its socket buffer does; it asks to be
+    /// polled once more, `again` after its first poll, and never after.
+    struct HandsOverWhenPolled {
+        stream: Arc<Stream>,
+        again: Option<Pin<Box<Sleep>>>,
+        polls: Arc<AtomicUsize>,
+    }
+
+    impl Future for HandsOverWhenPolled {
+        type Output = ();
+        fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+            self.stream.start_waiting();
+            self.polls.fetch_add(1, Relaxed);
+            if let Some(again) = self.again.as_mut() {
+                if again.as_mut().poll(cx).is_ready() {
+                    self.again = None;
+                }
+            }
+            Poll::Pending
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_timer_set_for_an_earlier_piece_does_not_poll_the_connection() {
+        // A piece handed over at 0 s (the timer is set for 10 s), the next at 1 s (due at
+        // 11 s), and nothing taken after. The timer fires at 10 s for the first piece: polled
+        // then, the connection would hand over a third piece and push the close to 20 s.
+        let s = stream(10);
+        let polls = Arc::new(AtomicUsize::new(0));
+        let t0 = Instant::now();
+        let stalled = until_stalled(
+            HandsOverWhenPolled {
+                stream: s.clone(),
+                again: Some(Box::pin(tokio::time::sleep(Duration::from_secs(1)))),
+                polls: polls.clone(),
+            },
+            &s,
+        )
+        .await;
+        let took = t0.elapsed();
+        assert!(stalled);
+        assert!(
+            took >= Duration::from_secs(11) && took < Duration::from_secs(12),
+            "closed at {took:?}, not at the 11 s deadline of the piece that waited"
+        );
+        assert_eq!(
+            polls.load(Relaxed),
+            2,
+            "polled without being woken: {took:?}"
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_wake_up_that_comes_with_the_timer_still_polls_the_connection() {
+        // A client that takes a piece every 5 s under a 10 s deadline, for 40 s: at 10 s, 20 s
+        // and 30 s the connection is woken at the very instant the timer set for an earlier
+        // piece fires. Skipping that poll would lose the wake-up: the piece taken would go
+        // unseen, and the reader would be cut at 15 s.
+        let s = stream(10);
+        let taken = Arc::new(AtomicUsize::new(0));
+        let t0 = Instant::now();
+        let stalled = until_stalled(
+            {
+                let (s, taken) = (s.clone(), taken.clone());
+                async move {
+                    s.start_waiting();
+                    for _ in 0..8 {
+                        tokio::time::sleep(Duration::from_secs(5)).await;
+                        s.stop_waiting(); // taken: hyper asked for the next piece
+                        taken.fetch_add(1, Relaxed);
+                        s.start_waiting();
+                    }
+                    s.stop_waiting();
+                }
+            },
+            &s,
+        )
+        .await;
+        let took = t0.elapsed();
+        assert!(
+            !stalled,
+            "a reader that took a piece every 5 s was cut at {took:?} after {} pieces",
+            taken.load(Relaxed)
+        );
+        assert_eq!(took, Duration::from_secs(40));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn every_wake_up_from_another_thread_reaches_the_connection() {
+        // A connection woken 20000 times from a task on another thread, each time with the
+        // piece it waits for taken: a wake-up lost on the way hangs it.
+        const N: usize = 20_000;
+        let s = stream(10);
+        let (tx, mut rx) = tokio::sync::mpsc::channel::<()>(1);
+        let sender = tokio::spawn(async move {
+            for _ in 0..N {
+                if tx.send(()).await.is_err() {
+                    return;
+                }
+            }
+        });
+        let fut = {
+            let s = s.clone();
+            async move {
+                for _ in 0..N {
+                    s.start_waiting();
+                    rx.recv().await.expect("the sender ended early");
+                    s.stop_waiting();
+                }
+            }
+        };
+        let r = tokio::time::timeout(Duration::from_secs(30), until_stalled(fut, &s)).await;
+        assert_eq!(
+            r,
+            Ok(false),
+            "a wake-up was lost (Err) or the stream stalled"
+        );
+        sender.await.unwrap();
     }
 
     #[tokio::test(start_paused = true)]

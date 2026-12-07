@@ -1719,7 +1719,11 @@ fn a_slow_steady_http1_reader_is_never_cut() {
 }
 
 /// A proxied download over HTTP/1.1 that its client stops reading: the connection is closed at
-/// the deadline (the upstream connection with it), so the client gets a short body.
+/// the deadline (the upstream connection with it), so the client gets a short body. The close is
+/// timed by `zion_streams_stalled_total` from the last bytes the client took: when a wake-up of
+/// the deadline's timer alone polled the connection, it handed over one more piece with nothing
+/// taken and the close came a deadline later: 4.1 to 5.0 s in under a 2 s deadline, in 14 of
+/// 128 runs of this test on Linux.
 #[test]
 fn a_proxied_http1_download_its_client_stops_reading_is_closed_at_the_deadline() {
     const STALL_SECS: u64 = 2;
@@ -1731,10 +1735,21 @@ fn a_proxied_http1_download_its_client_stops_reading_is_closed_at_the_deadline()
     else {
         return;
     };
+    let stalled = || metric(zion.https, "zion_streams_stalled_total").unwrap_or(0);
+    let before = stalled();
     let mut io = h1_get(zion.https, "/proxy/big");
-    // Take the head, then nothing for twice the deadline.
+    // Take the head, then nothing until the close, for at most five times the deadline.
     let (head, _) = h1_read(&mut io, Duration::from_millis(1000), 1024);
-    std::thread::sleep(Duration::from_secs(2 * STALL_SECS));
+    let asleep = Instant::now();
+    let closed_at = loop {
+        if stalled() > before {
+            break Some(asleep.elapsed());
+        }
+        if asleep.elapsed() > Duration::from_secs(5 * STALL_SECS) {
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
     let mut total = head.len();
     let mut ended = false;
     let until = Instant::now() + Duration::from_secs(30);
@@ -1743,11 +1758,19 @@ fn a_proxied_http1_download_its_client_stops_reading_is_closed_at_the_deadline()
         total += more.len();
         ended = end;
     }
-    eprintln!(
-        "http/1.1 proxied, not read for {} s: {total} bytes then closed: {ended}",
-        2 * STALL_SECS
-    );
+    eprintln!("http/1.1 proxied, not read: closed {closed_at:?} in, after {total} bytes: {ended}");
     assert!(String::from_utf8_lossy(&head).starts_with("HTTP/1.1 200"));
+    let Some(closed_at) = closed_at else {
+        panic!("not closed within {} s ({total} bytes)", 5 * STALL_SECS);
+    };
+    // The kernels' buffers take the last piece up to about 0.6 s after the client's last read,
+    // and one read of the counter takes about 0.25 s in a debug build: measured 2.1 to 3.0 s in
+    // (128 runs on Linux), 3.0 s on macOS. A close that came a deadline late is past twice it.
+    assert!(
+        closed_at >= Duration::from_millis(STALL_SECS * 1000 - 500)
+            && closed_at < Duration::from_secs(2 * STALL_SECS),
+        "closed {closed_at:?} after the client stopped reading, not at the {STALL_SECS} s deadline"
+    );
     assert!(ended, "the connection was not closed");
     assert!(
         total < LEN,
