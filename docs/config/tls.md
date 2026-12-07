@@ -94,6 +94,27 @@ Two metrics on `/metrics` make this watchable without reading the log:
 | `zion_tls_reload_failures` (counter) | Certificate reloads that failed: the file watcher, the pre-warm before expiry, or the reload after an ACME renewal. Each time the previous certificate kept serving. Alert on any increase. |
 | `zion_tls_cert_expiry_timestamp_seconds` (gauge) | Unix time the served default certificate expires (its `notAfter`), set at boot and after every successful reload, also with `hot_reload = false`. `0` until known. Alert on `zion_tls_cert_expiry_timestamp_seconds - time() < 14 * 86400`. |
 
+## Chrome's ECDSA P-256 CA rule
+
+The Chrome Root Program announced on 2026-12-03 (its mail to the CCADB public list, and the Google post [Keeping HTTPS connections safe in Chrome](https://blog.google/security/keeping-https-connections-safe-in-chrome/)) that from 2027-03-15 00:00:00 UTC Chrome blocks a TLS server certificate whose chain to a Chrome Root Store root contains a CA certificate (root, intermediate or cross-certificate) with an ECDSA P-256 (secp256r1) key. The mail names Chrome 164 and later; the post gives no version. The leaf's own key does not matter, and private roots are outside the program.
+
+zion checks the certificates it serves against this rule and warns; it never refuses to serve one. At boot and after every reload that is served (the file watcher, the pre-warm before expiry, the reload after an ACME renewal), for each served file (`cert_path` and each `[[tls.sni]]` `cert_path`, once per file):
+
+1. the path is built from the leaf, through the intermediates in the file, to a root of the Mozilla list compiled into zion (the `webpki-roots` crate), at the current time, for server authentication, without revocation checks;
+2. the key of every intermediate on that path and of the root is read: an EC key on the `prime256v1` curve is P-256.
+
+Mozilla's list stands in for the Chrome Root Store. The two lists are not the same: a root can be in one and not in the other. In the `webpki-roots` 1.0.12 that zion builds with, 3 of the 112 roots have a P-256 key: Amazon Root CA 3, GlobalSign ECC Root CA - R4 and e-Szigno Root CA 2017.
+
+| Outcome | Log | `zion_tls_chain_verifiable` | `zion_tls_chain_p256_ca` | `zion doctor` |
+|---|---|---|---|---|
+| Affected: a CA certificate on the path has a P-256 key | `WARN` naming the file and each such certificate (`intermediate "O=..., CN=..."`, `root "..."`); `ERROR` from 2027-03-15 | `1` | `1` | warning |
+| Not affected | nothing | `1` | `0` | ok |
+| Not verifiable: the chain does not verify to a root of the list (a private CA, a self-signed certificate, a missing intermediate, an expired certificate) | `INFO` with the reason | `0` | absent | ok, with the reason |
+
+A chain that does not verify says nothing about the rule, so it gets no warning. `zion doctor` runs the same check on the files of the configuration it reads; it reports an affected chain as a warning before and after 2027-03-15, since zion still starts and serves it (the browser is what refuses it).
+
+What the check does not see: a browser builds its own path and can pick another one than zion's, for example through a different cross-certificate; CA certificates in the file that are not on the path zion built are not read; and a root that the Chrome Root Store has and Mozilla's list does not makes the chain "not verifiable" here.
+
 ## Session resumption & 0-RTT
 
 Zion configures aggressive session resumption by default:

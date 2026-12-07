@@ -1793,6 +1793,11 @@ impl Metrics {
         crate::observability::render_counters(&mut out);
         crate::crl::render(&mut out);
         {
+            let mut chains = String::new();
+            crate::tls_p256::render(&mut chains, &escape_label);
+            out.extend_from_slice(chains.as_bytes());
+        }
+        {
             let mut bulkheads = String::new();
             crate::bulkhead::render(&mut bulkheads, &escape_label);
             out.extend_from_slice(bulkheads.as_bytes());

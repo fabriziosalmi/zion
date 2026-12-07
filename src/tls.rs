@@ -54,6 +54,15 @@ pub fn note_served_cert(cert_path: &str) {
     }
 }
 
+/// Note the certificates zion now serves under `tls`: the default one's `notAfter`
+/// ([`note_served_cert`]) and, for every served file, whether its chain hits Chrome's P-256 CA
+/// rule ([`crate::tls_p256::report`]). Reads the files: call it off the async workers, after
+/// each load that is served (boot, file-watcher reload, pre-warm, ACME renewal).
+pub fn note_served_certs(tls: &TlsConfig) {
+    note_served_cert(&tls.cert_path);
+    crate::tls_p256::report(tls);
+}
+
 /// A certificate reload failed and the previous certificate keeps serving: count and log it.
 fn note_reload_failure(what: &str, why: &str) {
     RELOAD_FAILURES.fetch_add(1, Ordering::Relaxed);
@@ -741,8 +750,8 @@ pub fn spawn_tls_watcher(
                         "  tls: hot-reload complete (gen {}). zero downtime.",
                         CERT_GENERATION.load(Ordering::Relaxed)
                     );
-                    let cert_path = tls.cert_path.clone();
-                    let _ = tokio::task::spawn_blocking(move || note_served_cert(&cert_path)).await;
+                    let served = tls.clone();
+                    let _ = tokio::task::spawn_blocking(move || note_served_certs(&served)).await;
                 }
                 Ok(Err(e)) => note_reload_failure("certificate reload", &e),
                 Err(e) => {
@@ -801,10 +810,9 @@ pub fn spawn_cert_prewarm_task(acceptor_store: Arc<ArcSwap<TlsAcceptor>>, tls: T
                                 "  tls: pre-warm complete (gen {})",
                                 CERT_GENERATION.load(Ordering::Relaxed)
                             );
-                            let cert_path = tls.cert_path.clone();
-                            let _ =
-                                tokio::task::spawn_blocking(move || note_served_cert(&cert_path))
-                                    .await;
+                            let served = tls.clone();
+                            let _ = tokio::task::spawn_blocking(move || note_served_certs(&served))
+                                .await;
                         } else {
                             eprintln!(
                                 "  tls: pre-warm skipped — watcher already reloaded (gen {gen_before} → {gen_after})"

@@ -96,6 +96,7 @@ mod static_files;
 mod suggest;
 mod tarpit;
 mod tls;
+mod tls_p256;
 #[cfg(feature = "tui")]
 mod tui;
 mod upstream_body;

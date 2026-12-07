@@ -5328,6 +5328,7 @@ dependencies = [
  "reqwest",
  "rmp-serde",
  "rustls",
+ "rustls-webpki",
  "ryu",
  "serde",
  "serde_json",

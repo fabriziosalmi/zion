@@ -304,8 +304,9 @@ pub(crate) fn load_tls(
     let initial_tls = Arc::new(tls::load_tls_config(&config.tls).map_err(error::ZionError::Tls)?);
     let acceptor = TlsAcceptor::from(initial_tls.clone());
     let tls_acceptor_store = Arc::new(ArcSwap::from_pointee(acceptor));
-    // `zion_tls_cert_expiry_timestamp_seconds` from the start; reloads update it.
-    tls::note_served_cert(&config.tls.cert_path);
+    // `zion_tls_cert_expiry_timestamp_seconds` and the chain gauges (`zion_tls_chain_*`) from the
+    // start; reloads update them.
+    tls::note_served_certs(&config.tls);
     eprintln!(
         "  tls loaded (min={}, alpn={:?})",
         config.tls.min_version, config.tls.alpn
