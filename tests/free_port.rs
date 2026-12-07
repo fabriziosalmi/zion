@@ -150,11 +150,20 @@ fn a_free_port_is_never_one_whose_listener_has_a_full_queue() {
         assert!(out.status.success() && said.contains("1 passed"), "{said}");
         return;
     }
-    // the next port handed out is the one after this one
+    // The next ports handed out are the ones after this one, to the end of the block. One of them
+    // can be taken (a connection of an earlier test in TIME_WAIT on macOS, without
+    // `SO_REUSEADDR`), so the listener takes the first that binds, as `TcpListener::bind` would.
     let port = free_port();
-    let full = SocketAddr::from(([127, 0, 0, 1], port + 1));
-    let socket = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::STREAM, None).unwrap();
-    socket.bind(&full.into()).expect("bind the next port");
+    let (full, socket) = (port + 1..port + 21)
+        .find_map(|p| {
+            let addr = SocketAddr::from(([127, 0, 0, 1], p));
+            let socket =
+                socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::STREAM, None).ok()?;
+            socket.set_reuse_address(true).ok()?;
+            socket.bind(&addr.into()).ok()?;
+            Some((addr, socket))
+        })
+        .unwrap_or_else(|| panic!("no port after {port} could be bound"));
     socket.listen(0).unwrap();
     // Connections nobody accepts, until one is not answered: the kernel then drops a new
     // connection's SYN instead of refusing it (measured on Linux and macOS).
