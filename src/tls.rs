@@ -46,6 +46,58 @@ pub static RELOAD_FAILURES: AtomicU64 = AtomicU64::new(0);
 /// `zion_tls_cert_expiry_timestamp_seconds`: alert on it minus `time()`.
 pub static CERT_NOT_AFTER: AtomicU64 = AtomicU64::new(0);
 
+/// The key-exchange groups `zion_tls_handshake_key_exchange_total` counts, by label: the four
+/// the server offers (aws-lc-rs' default list, the hybrid post-quantum one first), `other` for a
+/// group outside them, `none` for a handshake without a key exchange (a resumed TLS 1.2 session).
+const KX_GROUP_LABELS: [&str; 6] = [
+    "X25519MLKEM768",
+    "X25519",
+    "secp256r1",
+    "secp384r1",
+    "other",
+    "none",
+];
+
+/// Completed handshakes on the TCP listener, per entry of [`KX_GROUP_LABELS`].
+static KX_GROUP_HANDSHAKES: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
+
+/// Where `group` counts in [`KX_GROUP_LABELS`].
+fn kx_group_index(group: Option<rustls::NamedGroup>) -> usize {
+    use rustls::NamedGroup;
+    match group {
+        Some(NamedGroup::X25519MLKEM768) => 0,
+        Some(NamedGroup::X25519) => 1,
+        Some(NamedGroup::secp256r1) => 2,
+        Some(NamedGroup::secp384r1) => 3,
+        Some(_) => 4,
+        None => 5,
+    }
+}
+
+/// Count one completed TLS handshake by the key-exchange group it agreed on
+/// (`ServerConnection::negotiated_key_exchange_group`).
+pub(crate) fn note_handshake_kx_group(group: Option<rustls::NamedGroup>) {
+    KX_GROUP_HANDSHAKES[kx_group_index(group)].fetch_add(1, Ordering::Relaxed);
+}
+
+/// `zion_tls_handshake_key_exchange_total{group}` in Prometheus text format, every label
+/// always present.
+pub(crate) fn render_kx_groups(out: &mut bytes::BytesMut) {
+    out.extend_from_slice(
+        b"# HELP zion_tls_handshake_key_exchange_total Completed TLS handshakes on the HTTPS (TCP) listener, by the key-exchange group agreed. X25519MLKEM768 is the hybrid post-quantum group; none is a resumed TLS 1.2 session (no key exchange); HTTP/3 handshakes are not counted.\n\
+          # TYPE zion_tls_handshake_key_exchange_total counter\n",
+    );
+    for (label, count) in KX_GROUP_LABELS.iter().zip(KX_GROUP_HANDSHAKES.iter()) {
+        out.extend_from_slice(
+            format!(
+                "zion_tls_handshake_key_exchange_total{{group=\"{label}\"}} {}\n",
+                count.load(Ordering::Relaxed)
+            )
+            .as_bytes(),
+        );
+    }
+}
+
 /// Record the `notAfter` of the certificate at `cert_path`, which zion now serves. Reads the
 /// file: call it off the async workers.
 pub fn note_served_cert(cert_path: &str) {
@@ -1003,6 +1055,41 @@ fn issue_membarrier() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn each_key_exchange_group_has_its_own_label() {
+        use rustls::NamedGroup;
+        for (group, label) in [
+            (Some(NamedGroup::X25519MLKEM768), "X25519MLKEM768"),
+            (Some(NamedGroup::X25519), "X25519"),
+            (Some(NamedGroup::secp256r1), "secp256r1"),
+            (Some(NamedGroup::secp384r1), "secp384r1"),
+            (Some(NamedGroup::secp256r1MLKEM768), "other"),
+            (Some(NamedGroup::secp521r1), "other"),
+            (None, "none"),
+        ] {
+            assert_eq!(
+                super::KX_GROUP_LABELS[super::kx_group_index(group)],
+                label,
+                "{group:?}"
+            );
+        }
+        let mut out = bytes::BytesMut::new();
+        super::render_kx_groups(&mut out);
+        let text = String::from_utf8(out.to_vec()).unwrap();
+        assert!(
+            text.contains("# TYPE zion_tls_handshake_key_exchange_total counter\n"),
+            "{text}"
+        );
+        for label in super::KX_GROUP_LABELS {
+            assert!(
+                text.contains(&format!(
+                    "zion_tls_handshake_key_exchange_total{{group=\"{label}\"}} "
+                )),
+                "{label} missing: {text}"
+            );
+        }
+    }
+
     #[test]
     fn default_client_auth_is_none() {
         assert_eq!(

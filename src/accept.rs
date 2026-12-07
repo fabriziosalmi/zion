@@ -504,6 +504,14 @@ fn spawn_https_handler(
         #[cfg(not(all(target_os = "linux", feature = "ktls")))]
         let tls_conn = tls_stream.get_mut().1;
         let is_early_data = tls_conn.early_data().is_some();
+        // The key-exchange group the handshake agreed on (X25519MLKEM768 when the client offers
+        // it), counted per completed handshake. Read before any kTLS upgrade, like the client
+        // certificate below.
+        crate::tls::note_handshake_kx_group(
+            tls_conn
+                .negotiated_key_exchange_group()
+                .map(|group| group.name()),
+        );
         let early_flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(is_early_data));
 
         // mTLS: stable SHA-256 fingerprint of the leaf cert DER. See the
