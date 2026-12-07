@@ -341,6 +341,10 @@ harness = false
 name = "route_cache"
 harness = false
 
+[[bench]]
+name = "send_deadline"
+harness = false
+
 [profile.release]
 opt-level = 3
 lto = "fat"
