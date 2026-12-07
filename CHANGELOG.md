@@ -4,6 +4,10 @@ All notable changes to Zion Edge Gateway are documented here.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-07
+
+**zion warns about certificate chains Chrome will block from 2027-03-15, counts post-quantum key exchanges, and closes a stalled HTTP/1.1 connection at `send_stall_secs`, not up to a deadline later.** A served chain with a CA certificate on an ECDSA P-256 key is reported in the log, on `/metrics` and in `zion doctor`; zion still serves it. Each TLS handshake is counted by the key-exchange group it agreed, hybrid `X25519MLKEM768` included. No upgrade notes: the new log lines and gauges only add information, and `zion doctor` still exits 0 on warnings.
+
 ### Added
 
 - **zion checks each served certificate chain against Chrome's ECDSA P-256 CA rule and warns, in the log, on `/metrics` and in `zion doctor`.** The Chrome Root Program announced on 2026-12-03 that from 2027-03-15 Chrome blocks a server certificate whose chain to a Chrome Root Store root has a CA certificate (root, intermediate or cross-certificate) with a P-256 key; the leaf's key does not matter. At boot and at every served reload (file watcher, pre-warm, ACME renewal), each served file's path is built to a root of the Mozilla list zion carries (`webpki-roots`, standing in for the Chrome Root Store, which is a different list) and the key of each intermediate and of the root is read. An affected file is logged as a `WARN` naming the P-256 CA certificates (`ERROR` from 2027-03-15); a chain that does not verify to a root of the list (private CA, self-signed, incomplete, expired) is "not verifiable", logged at `INFO` with the reason, with no warning. New gauges `zion_tls_chain_verifiable{cert_path}` and `zion_tls_chain_p256_ca{cert_path}`, and a `tls chain p-256` check in `zion doctor`. zion serves the certificate either way. Measured on chains received on 2026-12-06: www.google.com's is affected through its intermediate WE2, letsencrypt.org's ECDSA chain (YE2, Root YE, ISRG Root X2) is not; 3 of the 112 roots in `webpki-roots` 1.0.12 have a P-256 key. `rustls-webpki`, already in the build through rustls at the same version, becomes a direct dependency. See [TLS](docs/config/tls.md#chrome-s-ecdsa-p-256-ca-rule).
@@ -13,6 +17,16 @@ All notable changes to Zion Edge Gateway are documented here.
 
 - **Over HTTP/3, a response whose body breaks part of the way is reset instead of ended** (`--features http3`, not in the release binaries). When the upstream closed early, zion finished the HTTP/3 stream, and the end of the stream is the end of the message: without a `Content-Length` the client took the part that had come as the whole response. Present since v0.1.0. The stream is now reset with `H3_INTERNAL_ERROR`, and the failure logged. Measured on v0.19.0 with an upstream that sends one chunk and closes: curl reported the cut over HTTP/1.1 (exit 18) and HTTP/2 (exit 92), and an HTTP/3 client got `200`, the chunk and a regular end. `tests/h3_response_cut.rs` fails without the change.
 - **Over HTTP/1.1, `send_stall_secs` closes a connection whose client takes nothing at the deadline, not a deadline later.** When the timer set for a piece the client had since taken fired, zion polled the connection though nothing had woken it; the connection could then find room the kernel had made in its socket buffer, hand over one more piece with no byte taken, and start the wait again. Present since v0.19.0. The connection (and each HTTP/2 stream, which runs under the same code) is now polled only when it was woken, and a wake-up of the timer alone moves the timer. Measured on Linux with the debug build and `send_stall_secs = 2`, 128 runs each, the close timed from the client's last read: `a_proxied_http1_download_its_client_stops_reading_is_closed_at_the_deadline` saw the close 2.11 to 5.03 s in, 14 runs at 4.14 s or later, and now 2.11 to 3.02 s in, none late; a second harness saw 5 late of 128 (4.89 to 5.05 s) and none of 128 after. Static HTTP/1.1 (2.49 to 3.00 s before, 2.77 to 3.00 s after), HTTP/2 over TLS and h2c (1.95 to 2.00 s after the last bytes the client received, before and after) had no late close. A unit test with paused time fails without the change (closed at 20 s under a 10 s deadline instead of 11 s), and two more fail when a wake-up of the connection that comes with the timer is lost. Cost, measured: about 0.5 ns more per wake-up in a microbench (`benches/send_deadline.rs`); request rates of a release build, zion on two CPUs, changed by -1.1% (HTTP/1.1, 1 KiB), -0.2% (HTTP/1.1, 1 MiB, nine runs), -0.3% (HTTP/2, 1 KiB) and +1.1% (HTTP/2, 1 MiB), each within the spread of its runs.
+
+### Documentation
+
+- **The ACME, admin mTLS and TLS pages say which CA, key and chain zion's ACME client gets, and which key-exchange group zion agrees with clients and with upstreams** (#844).
+- **The reliability metrics table on the observability page shows each metric's description**: three rows showed "counter" or "gauge" in its place (#845).
+
+### Dependencies
+
+- **serde_json moves to 1.0.157 (RUSTSEC-2026-0649, `RawValue` deserialized from a map skips JSON validation)** (#846). The flaw is in `RawValue`, behind serde_json's `raw_value` feature, which no zion build enables (`cargo tree -e features`, release `dist` and `--all-features`): the 0.19.0 binaries are not affected.
+- **snow moves to 0.9.7 (RUSTSEC-2026-0626)** (#834). snow comes only with `--features sovereign-aimp`, not in the release binaries.
 
 ## [0.19.0] - 2026-11-26
 
