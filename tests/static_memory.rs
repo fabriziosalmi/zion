@@ -1335,7 +1335,10 @@ fn a_small_file_to_a_one_byte_window_is_reset_at_the_deadline() {
 
 /// An upstream on a free port that answers every request with `len` bytes, the head and the
 /// body in one write, so zion's HTTP/1 client reads the body in chunks as large as its buffer
-/// grows to (hundreds of KiB).
+/// grows to (hundreds of KiB). It answers one request per connection and then holds it without
+/// reading, so it says `Connection: close`: a client that put the connection back in its pool
+/// would send its next request into it and wait for an answer that never comes (zion's boot
+/// pre-warm reads its response to the end, and did exactly that, #851).
 fn big_chunk_origin(len: usize) -> u16 {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -1351,8 +1354,10 @@ fn big_chunk_origin(len: usize) -> u16 {
                         Ok(n) => req.extend_from_slice(&buf[..n]),
                     }
                 }
-                let mut out =
-                    format!("HTTP/1.1 200 OK\r\nContent-Length: {len}\r\n\r\n").into_bytes();
+                let mut out = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n"
+                )
+                .into_bytes();
                 out.extend(noise(len));
                 let _ = conn.write_all(&out);
                 std::thread::sleep(Duration::from_secs(60));
