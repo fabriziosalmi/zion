@@ -19,7 +19,6 @@ ignore = [
     # -2026-0186 (`memmap2` unchecked ptr offset) RESOLVED: memmap2 0.9.11 (2026-10-02).
     "RUSTSEC-2026-0319",  # `anymap2` unmaintained (informational, no vulnerability, no patched version) via liquid → tract-linalg (BUILD dependency) → tract-onnx (ml-waf, off by default) — review by 2027-01-01
     # ── Pulled in by aimp_node (--features sovereign-aimp, off by default) ──
-    "RUSTSEC-2026-0620",  # `curve25519-dalek` 4.1.3 AVX-512 scalar multiplication — 4.0.0-4.1.3 reach that backend only when compiled on nightly; zion builds on stable 1.88, the nightly jobs (fuzz, concurrency) do not enable sovereign-aimp, and no release binary contains the crate. Fixed in 5.1.0, which needs aimp_node to move ed25519-dalek, x25519-dalek and snow — review by 2027-01-01
     # -2024-0437 (`protobuf 2.x` recursion DoS) RESOLVED: aimp#22 builds prometheus without
     # its `protobuf` feature, so protobuf left the graph (zion pins that aimp revision).
     # -2026-0009 (`time` 0.3.41 RFC2822 DoS) RESOLVED: ratatui 0.30 lifted the
