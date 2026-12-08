@@ -117,7 +117,7 @@ What the check does not see: a browser builds its own path and can pick another 
 
 ## Post-quantum key exchange
 
-zion's TLS, on both sides, uses rustls with the aws-lc-rs provider, which zion installs as the process default at start. The groups it offers and accepts, in this order, are `X25519MLKEM768` (hybrid: ML-KEM-768 with X25519), `X25519`, `secp256r1` and `secp384r1`.
+zion's TLS, on both sides, uses rustls with the aws-lc-rs provider, which zion installs as the process default at start. Its groups, in its order of preference since rustls 0.23.48, are `X25519MLKEM768` (hybrid: ML-KEM-768 with X25519), `secp384r1`, `X25519` and `secp256r1`. As a client zion lists them in that order; as a server it agrees on the first group of the client's own list that it supports.
 
 - **Client to zion**: a client that offers `X25519MLKEM768` gets it; one that offers `X25519` and not the hybrid group gets `X25519`. Measured with OpenSSL 4.1 `s_client` (default groups, and `-groups X25519`) against the HTTPS listener. HTTP/3 uses the same server configuration and was not measured.
 - **zion to upstream**: every upstream TLS client is built with rustls `ClientConfig::builder()` (zion's own for an upstream with `ca_path` or a client certificate, hyper-rustls' `with_webpki_roots()` otherwise), which takes that process default, so zion offers `X25519MLKEM768` first. Measured: proxied requests to an upstream with `ca_path` and to an mTLS upstream offered and agreed `X25519MLKEM768` (`openssl s_server -trace` as the upstream). The `ring` feature of `hyper-rustls` in `Cargo.toml` does not change the provider in use (`ring` is in the build through other crates anyway). The path to a public upstream verified with the Mozilla roots was not measured.
@@ -159,7 +159,7 @@ TLS handshakes are limited to 10 seconds. Connections that do not complete the h
 
 ## Key-exchange group per handshake
 
-Every TLS handshake completed on the HTTPS (TCP) listener is counted by the key-exchange group it agreed on, in `zion_tls_handshake_key_exchange_total{group}`. The server offers the groups of rustls' aws-lc-rs provider, in this order: `X25519MLKEM768` (hybrid post-quantum: ML-KEM-768 with X25519), `X25519`, `secp256r1`, `secp384r1`. `group="none"` counts a resumed TLS 1.2 session, which has no key exchange; `group="other"` a group outside these four.
+Every TLS handshake completed on the HTTPS (TCP) listener is counted by the key-exchange group it agreed on, in `zion_tls_handshake_key_exchange_total{group}`. The server supports the four groups of rustls' aws-lc-rs provider, `X25519MLKEM768` (hybrid post-quantum: ML-KEM-768 with X25519), `secp384r1`, `X25519` and `secp256r1`, and agrees on the first of them in the client's own list. `group="none"` counts a resumed TLS 1.2 session, which has no key exchange; `group="other"` a group outside these four.
 
 HTTP/3 handshakes are not counted: quinn does not expose the group it agreed on (quinn-proto 0.11 has it only behind a private test feature). Neither are the admin listener's.
 
