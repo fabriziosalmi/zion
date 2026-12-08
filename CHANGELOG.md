@@ -4,9 +4,17 @@ All notable changes to Zion Edge Gateway are documented here.
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-08
+
+**The boot pre-warm opens each upstream's connection through the client that upstream's requests use, and the certificate key zion gets from ACME stays ECDSA P-256 with instant-acme 0.8.6.** An upstream with `ca_path` no longer sees a failed handshake from zion at every boot. The `sovereign-aimp` build leaves curve25519-dalek 4.1.3 (RUSTSEC-2026-0620); the release binaries never contained it. No configuration changes.
+
 ### Fixed
 
 - **The boot pre-warm opens each upstream's connection through the client that upstream's requests use, and logs a pre-warm that fails** (#851). It went through the default client: for an upstream with `ca_path` the handshake failed (zion sent `unknown_ca`; the upstream logged a failed handshake at every boot), an upstream with a client certificate was offered none, and an upstream with any setting of its own (`ca_path`, a client certificate, `connect_timeout_ms`, `keepalive`, `preserve_host`) had its connection opened in a pool its requests do not use. The failure was discarded and the boot log still said `pre-warmed N upstream connections`. The pre-warm now reads the response to the end (up to 1 MiB), because an HTTP/1.1 connection whose body is dropped unread is closed instead of pooled, and the log says how many of the upstreams were warmed, with a warning for each one that was not. Tested with the real binary against a private-CA upstream over HTTP/1.1 and HTTP/2 (no failed handshake; the first proxied request comes on the pre-warmed connection), and break-tested: through the default client, the upstream sees a failed handshake and the first request opens a new connection; with the body dropped unread, an HTTP/1.1 upstream's first request opens a new connection. The one-shot origin of `tests/static_memory.rs` now says `Connection: close`: it answers one request per connection and then holds it without reading, so once the pre-warm read its 768 KiB answer to the end, the pooled connection took the test's request and no answer came for 30 s.
+
+### Documentation
+
+- **The ASVS mapping and ADR 0008 say the mesh sends Ed25519-signed envelopes over plain UDP, unencrypted, not over Noise** (#856). The threat model already said the payload is not encrypted.
 
 ### Dependencies
 
