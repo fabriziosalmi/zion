@@ -71,7 +71,7 @@ pub(crate) fn spki_is_p256(spki: &[u8]) -> bool {
 }
 
 /// [`spki_is_p256`] for a whole `SubjectPublicKeyInfo`, SEQUENCE header included.
-fn spki_der_is_p256(der: &[u8]) -> bool {
+pub(crate) fn spki_der_is_p256(der: &[u8]) -> bool {
     matches!(crate::crl::tlv(der, 0x30), Some((rest, spki)) if rest.is_empty() && spki_is_p256(spki))
 }
 

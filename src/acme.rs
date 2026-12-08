@@ -314,6 +314,26 @@ fn account_builder() -> Result<instant_acme::AccountBuilder, String> {
     }
 }
 
+/// The certificate key and the CSR zion finalizes an order with: an ECDSA P-256 key made
+/// here, and the order's identifiers as the CSR's names. zion picks the curve itself rather
+/// than calling `Order::finalize()`, whose key is instant-acme's choice: rcgen's default
+/// P-256 up to 0.8.5, P-384 from 0.8.6. Chrome's rule on P-256 keys concerns CA
+/// certificates, not the leaf, and a P-384 signature, made in every full handshake, costs
+/// about four times a P-256 one (aws-lc-rs 1.18.1, one Apple M4 core: 20,000 against
+/// 84,000 signatures a second).
+#[cfg(feature = "acme")]
+fn certificate_key_and_csr(names: Vec<String>) -> Result<(rcgen::KeyPair, Vec<u8>), String> {
+    let mut params =
+        rcgen::CertificateParams::new(names).map_err(|e| format!("cannot build the CSR: {e}"))?;
+    params.distinguished_name = rcgen::DistinguishedName::new();
+    let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
+        .map_err(|e| format!("cannot generate the certificate key: {e}"))?;
+    let csr = params
+        .serialize_request(&key)
+        .map_err(|e| format!("cannot sign the CSR: {e}"))?;
+    Ok((key, csr.der().to_vec()))
+}
+
 /// Native ACME renewal via instant-acme.
 /// Full RFC 8555 flow: account → order → HTTP-01 challenge → finalize → cert.
 #[cfg(feature = "acme")]
@@ -451,10 +471,19 @@ async fn do_renewal_native(
     }
 
     // --- Step 5: Finalize — generate key + CSR and get certificate ---
-    let private_key_pem = order
-        .finalize()
+    // The CSR names what the order's authorizations name, as `Order::finalize()` does.
+    let mut names = Vec::new();
+    let mut identifiers = order.identifiers();
+    while let Some(result) = identifiers.next().await {
+        let identifier = result.map_err(|e| format!("ACME order identifiers failed: {e}"))?;
+        names.push(identifier.to_string());
+    }
+    let (key, csr_der) = certificate_key_and_csr(names)?;
+    order
+        .finalize_csr(&csr_der)
         .await
         .map_err(|e| format!("finalize failed: {e}"))?;
+    let private_key_pem = key.serialize_pem();
 
     let cert_chain_pem = order
         .poll_certificate(&RetryPolicy::default())
@@ -735,6 +764,24 @@ pub async fn run_soak() -> i32 {
     }
 }
 
+/// Whether the leaf of the chain written to `cert_path` has an ECDSA P-256 key: the soak's
+/// check that the CA certified the key [`certificate_key_and_csr`] made.
+#[cfg(feature = "acme")]
+fn leaf_key_is_p256(cert_path: &str) -> Result<(), String> {
+    let pem = std::fs::read(cert_path).map_err(|e| format!("cannot read {cert_path}: {e}"))?;
+    let chain = crate::pem::certs(&pem).map_err(|e| format!("{cert_path} does not parse: {e}"))?;
+    let leaf = chain
+        .first()
+        .ok_or_else(|| format!("no certificate in {cert_path}"))?;
+    let leaf = webpki::EndEntityCert::try_from(leaf)
+        .map_err(|e| format!("the leaf certificate does not parse: {e}"))?;
+    if crate::tls_p256::spki_der_is_p256(leaf.subject_public_key_info().as_ref()) {
+        Ok(())
+    } else {
+        Err("the leaf certificate's key is not ECDSA P-256".to_string())
+    }
+}
+
 /// The #59 baseline: issue → renew → revoke over one persisted account.
 #[cfg(feature = "acme")]
 async fn soak_happy(
@@ -758,7 +805,11 @@ async fn soak_happy(
         eprintln!("acme-soak: FAIL issue: no certificate written to {cert_path}");
         return 1;
     }
-    eprintln!("acme-soak: ✓ issued");
+    if let Err(e) = leaf_key_is_p256(cert_path) {
+        eprintln!("acme-soak: FAIL issue: {e}");
+        return 1;
+    }
+    eprintln!("acme-soak: ✓ issued (leaf key ECDSA P-256)");
 
     // 2. Renew (drive the issuance path again over the same account).
     if let Err(e) = renew_once(acme_config, store, tls_config).await {
@@ -1363,6 +1414,30 @@ mod tests {
         store.insert("abc123".to_string(), "key-auth-value".to_string());
         assert_eq!(handle_challenge(&store, "/api/abc123"), None);
         assert_eq!(handle_challenge(&store, "/.well-known/abc123"), None);
+    }
+
+    /// zion finalizes an order with an ECDSA P-256 key, whatever instant-acme's own
+    /// `Order::finalize()` would pick (P-384 from 0.8.6), and the CSR carries that key and
+    /// every name of the order.
+    #[test]
+    #[cfg(feature = "acme")]
+    fn the_certificate_key_zion_sends_to_acme_is_ecdsa_p256() {
+        use rcgen::PublicKeyData;
+        let names = vec!["a.example.com".to_string(), "b.example.com".to_string()];
+        let (key, csr) = certificate_key_and_csr(names.clone()).unwrap();
+        let spki = key.subject_public_key_info();
+        assert!(
+            crate::tls_p256::spki_der_is_p256(&spki),
+            "the certificate key is not ECDSA P-256"
+        );
+        let has = |needle: &[u8]| csr.windows(needle.len()).any(|w| w == needle);
+        assert!(has(&spki), "the CSR does not carry the certificate key");
+        for name in &names {
+            assert!(has(name.as_bytes()), "the CSR does not name {name}");
+        }
+        assert!(key
+            .serialize_pem()
+            .starts_with("-----BEGIN PRIVATE KEY-----\n"));
     }
 
     #[test]
