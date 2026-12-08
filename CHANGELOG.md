@@ -4,6 +4,10 @@ All notable changes to Zion Edge Gateway are documented here.
 
 ## [Unreleased]
 
+### Dependencies
+
+- **rustls 0.23.48, rustls-webpki 0.103.17, instant-acme 0.8.6, bytes 1.12.2, sha2 0.11.3, brotli 9.1.5, io-uring 0.7.17 and the tract crates 0.22.6** (#850). The certificate key zion gets from ACME stays ECDSA P-256: instant-acme 0.8.6 makes `Order::finalize()` generate a P-384 key, so zion now generates the key itself and finalizes the order with its CSR. With rustls 0.23.48, zion's ClientHello to an upstream lists `secp384r1` second among its key-exchange groups, after `X25519MLKEM768` (it was last); the group zion agrees with a client still follows the client's own order.
+
 ## [0.20.0] - 2026-12-07
 
 **zion warns about certificate chains Chrome will block from 2027-03-15, counts post-quantum key exchanges, and closes a stalled HTTP/1.1 connection at `send_stall_secs`, not up to a deadline later.** A served chain with a CA certificate on an ECDSA P-256 key is reported in the log, on `/metrics` and in `zion doctor`; zion still serves it. Each TLS handshake is counted by the key-exchange group it agreed, hybrid `X25519MLKEM768` included. No upgrade notes: the new log lines and gauges only add information, and `zion doctor` still exits 0 on warnings.
