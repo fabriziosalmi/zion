@@ -911,43 +911,95 @@ pub(crate) fn spawn_upstream_health(state: &Arc<AppState>, health_map: health::H
         proxy::build_http_client(proxy::DEFAULT_CONNECT_TIMEOUT_MS, true),
     ));
 
-    // 8b. Pre-warm upstream connection pool (first health check warms TLS + DNS)
-    // This eliminates cold-start latency on the first real request.
-    if !health_map.is_empty() {
-        let client = state.http_client.clone();
-        let hm = health_map.clone();
+    // 8b. Pre-warm the upstream connection pools, so the first real request finds a connection
+    // open. Each upstream is warmed through the client its proxied requests use: the default
+    // client would check a `ca_path` upstream's certificate against the public roots and fail the
+    // handshake, would present no client certificate, and would fill a pool those requests never
+    // read from (#851).
+    let pools = state.cfg().router.upstream_pools().to_vec();
+    if !pools.is_empty() {
+        let state = state.clone();
         tokio::spawn(async move {
-            use http_body_util::BodyExt;
-            for url in hm.keys() {
-                let uri: hyper::Uri = match url.parse() {
-                    Ok(u) => u,
-                    Err(_) => continue,
-                };
-                let req = hyper::Request::builder()
-                    .uri(&uri)
-                    .header(
-                        "Host",
-                        uri.authority().map(|a| a.as_str()).unwrap_or("localhost"),
-                    )
-                    .body(
-                        http_body_util::Full::new(bytes::Bytes::new())
-                            .map_err(|never| match never {})
-                            .boxed(),
-                    );
-                if let Ok(req) = req {
-                    let _ = tokio::time::timeout(
-                        std::time::Duration::from_secs(3),
-                        client.request(req.map(crate::upstream_body::UpstreamBody::plain)),
-                    )
-                    .await;
+            let mut warmed = 0usize;
+            for (url, spec) in &pools {
+                match prewarm(&state.client_for(spec.clone()), url).await {
+                    Ok(()) => warmed += 1,
+                    Err(e) => logging::warn(
+                        "pool",
+                        &format!(
+                            "pre-warm of {} failed: {e}",
+                            crate::http_util::redact_userinfo(url)
+                        ),
+                    ),
                 }
             }
             logging::info(
                 "pool",
-                &format!("pre-warmed {} upstream connections", hm.len()),
+                &format!(
+                    "pre-warmed {warmed} of {} upstream connections",
+                    pools.len()
+                ),
             );
         });
     }
+}
+
+/// The most of a pre-warm response that is read: past it the connection is dropped, not pooled.
+const PREWARM_BODY_CAP: usize = 1024 * 1024;
+
+/// One request to `url` through `client`, whatever the status. The response is read to the end:
+/// an HTTP/1.1 connection whose response body is dropped unread is closed, not pooled.
+async fn prewarm(client: &proxy::HttpClient, url: &str) -> Result<(), String> {
+    use http_body_util::BodyExt;
+    let uri: hyper::Uri = url.parse().map_err(|e| format!("bad URL: {e}"))?;
+    let host = uri
+        .authority()
+        .map(|a| a.as_str())
+        .unwrap_or("localhost")
+        .to_owned();
+    let req = hyper::Request::builder()
+        .uri(uri)
+        .header(hyper::header::HOST, host)
+        .body(
+            http_body_util::Full::new(bytes::Bytes::new())
+                .map_err(|never| match never {})
+                .boxed(),
+        )
+        .map_err(|e| e.to_string())?;
+    let warm = async {
+        let resp = client
+            .request(req.map(crate::upstream_body::UpstreamBody::plain))
+            .await
+            .map_err(|e| with_causes(&e))?;
+        let mut body = resp.into_body();
+        let mut read = 0usize;
+        while let Some(frame) = body.frame().await {
+            let frame = frame.map_err(|e| format!("reading the response: {}", with_causes(&e)))?;
+            read += frame.data_ref().map_or(0, |d| d.len());
+            if read > PREWARM_BODY_CAP {
+                return Err(format!(
+                    "the response is longer than {} KiB, so its connection is not kept",
+                    PREWARM_BODY_CAP / 1024
+                ));
+            }
+        }
+        Ok(())
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(3), warm)
+        .await
+        .map_err(|_| "no complete answer within 3 s".to_string())?
+}
+
+/// `e` and the errors under it: hyper's own message ("client error (Connect)") names no cause.
+fn with_causes(e: &dyn std::error::Error) -> String {
+    let mut out = e.to_string();
+    let mut cause = e.source();
+    while let Some(c) = cause {
+        out.push_str(": ");
+        out.push_str(&c.to_string());
+        cause = c.source();
+    }
+    out
 }
 
 #[cfg(all(target_os = "linux", feature = "io-uring-accept"))]

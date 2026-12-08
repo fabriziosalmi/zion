@@ -166,6 +166,9 @@ pub struct HostRouter {
     /// True iff at least one route is host-bound (exact or wildcard). Lets the
     /// hot path skip authority extraction entirely in the hostless deployment.
     active: bool,
+    /// Every upstream URL a route proxies to, with the spec of the client its requests go
+    /// through, in config order, each pair once. The boot pre-warm opens a connection to each.
+    upstream_pools: Vec<(String, crate::proxy::ClientSpec)>,
 }
 
 impl Default for HostRouter {
@@ -175,6 +178,7 @@ impl Default for HostRouter {
             by_host: HashMap::new(),
             wildcards: Vec::new(),
             active: false,
+            upstream_pools: Vec::new(),
         }
     }
 }
@@ -185,6 +189,12 @@ impl HostRouter {
     #[inline]
     pub fn host_routing_active(&self) -> bool {
         self.active
+    }
+
+    /// Every upstream URL a route proxies to, with the spec of the client its requests go
+    /// through (`AppState::client_for`), in config order, each pair once.
+    pub fn upstream_pools(&self) -> &[(String, crate::proxy::ClientSpec)] {
+        &self.upstream_pools
     }
 
     /// Resolve `(host, path)` to a route, per ADR-0010's hostless-as-shared-layer
@@ -316,9 +326,23 @@ pub fn build_router_quiet(config: &ZionConfig) -> Result<HostRouter, String> {
     let mut by_host: HashMap<Box<str>, RouterBuilder> = HashMap::new();
 
     let mut wild: HashMap<String, RouterBuilder> = HashMap::new();
+    let mut upstream_pools = Vec::new();
+    // `ClientSpec` hashes its `UpstreamTls` by id only, never the rustls config whose caches
+    // change, so the key cannot change while it is in the set.
+    #[allow(clippy::mutable_key_type)]
+    let mut pooled = std::collections::HashSet::new();
 
     for route in &config.route {
         let resolved = resolve_route(config, route)?;
+        // A static route has no upstream: its `upstream_url` is a placeholder.
+        if resolved.mode != RouteMode::Static {
+            let spec = resolved.client_spec();
+            for url in &resolved.upstream_url {
+                if pooled.insert((url.clone(), spec.clone())) {
+                    upstream_pools.push((url.clone(), spec.clone()));
+                }
+            }
+        }
         match &route.hosts {
             // Shared route: reachable from every authority.
             None => default.insert(&route.path, resolved)?,
@@ -379,6 +403,7 @@ pub fn build_router_quiet(config: &ZionConfig) -> Result<HostRouter, String> {
         by_host,
         wildcards,
         active,
+        upstream_pools,
     })
 }
 
