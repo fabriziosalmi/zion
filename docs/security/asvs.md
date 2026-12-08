@@ -90,7 +90,7 @@ to the binary path. Enabling `--features auth` brings:
 | 9.1.2 | Strong ciphersuite list | rustls default + optional FIPS subset | [docs/security/fips.md](fips.md) |
 | 9.1.3 | TLS configuration external evidence | External [SSL Labs](https://www.ssllabs.com/ssltest/) scan against the canonical deploy (pending) | tracked in [`tls-conformance.md`](tls-conformance.md) |
 | 9.2.1 | TLS for outbound calls | hyper-rustls with webpki-roots | upstream connectivity tests |
-| 9.2.4 | Authenticated peer-to-peer (mesh) | Ed25519-signed `AimpEnvelope` over Noise AEAD ([aimp_cp.rs](../../src/aimp_cp.rs)) | [threat-model.md §10 Spoofing/Tampering](threat-model.md#10-mesh-aimp-integration) |
+| 9.2.4 | Authenticated peer-to-peer (mesh) | Ed25519-signed `AimpEnvelope` over plain UDP, accepted only from the node ids in `trusted_keys`. The payload is not encrypted ([aimp_cp.rs](../../src/aimp_cp.rs)) | [threat-model.md §10 Spoofing/Tampering/Information disclosure](threat-model.md#10-mesh-aimp-integration) |
 
 ## V10 — Malicious Code
 

@@ -128,3 +128,8 @@ claims duplicate, across nodes, what a load balancer with affinity and the in-ba
 already do for one, and give a trusted peer a lever over other nodes' decisions. Their issues stay
 open as the parked specs.
 
+The transport is plain UDP, not Noise: zion never opens aimp's Noise session. A modified claim is
+caught by the Ed25519 signature, and the payload is not encrypted, so a path attacker can read the
+claims ([threat-model.md §10](../security/threat-model.md#10-mesh-aimp-integration)). Where Consequences says tampering is
+countered "by AEAD on Noise transport", read "by the signature".
+
