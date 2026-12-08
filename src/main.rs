@@ -63,6 +63,7 @@ mod doctor;
 mod drain;
 mod error;
 mod h2_guard;
+mod h2_stream;
 mod handshake_rate;
 mod header_policy;
 mod health;
@@ -87,12 +88,15 @@ mod reserved_headers;
 mod route_restrict;
 mod routing;
 mod security;
+mod send_deadline;
 #[cfg(any(feature = "geo-ita", feature = "geo-eu"))]
 mod sovereign;
+mod static_budget;
 mod static_files;
 mod suggest;
 mod tarpit;
 mod tls;
+mod tls_p256;
 #[cfg(feature = "tui")]
 mod tui;
 mod upstream_body;

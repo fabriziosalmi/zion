@@ -12,15 +12,15 @@ use crate::state::AppState;
 #[cfg(feature = "tls-fingerprint")]
 use crate::tls_fp;
 use crate::{
-    acme, bootstrap, drain, h2_guard, linger, logging, logq, metrics, net, proxy, security,
-    uri_norm,
+    acme, bootstrap, drain, h2_guard, h2_stream, linger, logging, logq, metrics, net, proxy,
+    security, uri_norm,
 };
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::service::service_fn;
 use hyper::{Request, Response, StatusCode};
-use hyper_util::rt::{TokioExecutor, TokioIo};
+use hyper_util::rt::TokioIo;
 use hyper_util::server::conn::auto::Builder as AutoBuilder;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -100,13 +100,30 @@ pub(crate) async fn run_http_accept_loop(
     }
 }
 
+/// [`handle_http`] on an HTTP/2 stream (h2c) under the send deadline of `h2_conn` (see
+/// `h2_stream`), or for an HTTP/1.1 request (`h2_conn` is `None`) under that of the
+/// connection's `h1` stream. A named `async fn` and not a block
+/// in the service closure: awaited in a block there, the request future fails rustc's
+/// higher-ranked `Send` proof for the `serve_connection` future.
+async fn handle_http_stream(
+    req: Request<ReqBody>,
+    state: Arc<AppState>,
+    remote_addr: SocketAddr,
+    h2_conn: Option<Arc<h2_stream::Conn>>,
+    h1: Option<Arc<h2_stream::Stream>>,
+) -> Result<Response<ZionBody>, hyper::Error> {
+    let stream = h2_conn.and_then(h2_stream::enter).or(h1);
+    let resp = handle_http(req, state, remote_addr).await?;
+    Ok(h2_stream::watch(resp, stream.as_ref()))
+}
+
 /// Single HTTP/1.1 connection on port 80 — runs until the client closes.
 /// Extracted from the previous inline spawn; behaviour unchanged.
 async fn handle_http_connection(
     stream: tokio::net::TcpStream,
     addr: SocketAddr,
     state: Arc<AppState>,
-    builder: Arc<AutoBuilder<TokioExecutor>>,
+    builder: Arc<AutoBuilder<h2_stream::Executor>>,
 ) {
     let addr = security::canonical_peer(addr);
     // Mirror the HTTPS accept ceremony so :80 is not an unmetered bypass of
@@ -162,6 +179,11 @@ async fn handle_http_connection(
     );
     let (h2_verdict, flood_log_state) = (io.verdict(), state.clone());
     let io = TokioIo::new(io);
+    // HTTP/2 (h2c): the send deadline, as on :443 (see `h2_stream`).
+    let h2_conn = h2_stream::Conn::new(state.cfg().send_stall_secs);
+    // HTTP/1.1: the same deadline, for the connection (see `h2_stream::serve_http1`).
+    let h1 = h2_stream::http1_stream(state.cfg().send_stall_secs);
+    let h1_conn = h1.clone();
     // Connection-level idle timeout — matches the HTTPS path (1h, generous
     // enough for keep-alive; header_read_timeout bounds the slowloris header
     // phase, per-request limits live in handle_http).
@@ -169,15 +191,21 @@ async fn handle_http_connection(
         io,
         service_fn(move |req| {
             use http_body_util::BodyExt;
+            let h2 = req.version() == hyper::Version::HTTP_2;
+            let h2_conn = h2.then(|| h2_conn.clone());
+            let h1 = (!h2).then(|| h1.clone());
             let req_boxed = req
                 .map(|b: hyper::body::Incoming| b.map_err(|e| -> BoxError { Box::new(e) }).boxed());
-            handle_http(req_boxed, state.clone(), addr)
+            handle_http_stream(req_boxed, state.clone(), addr, h2_conn, h1)
         }),
     );
     tokio::pin!(conn);
-    let _ = tokio::time::timeout(
-        std::time::Duration::from_secs(3600),
-        drain::serve(conn.as_mut(), drain::subscribe(), |c| c.graceful_shutdown()),
+    let _ = h2_stream::serve_http1(
+        tokio::time::timeout(
+            std::time::Duration::from_secs(3600),
+            drain::serve(conn.as_mut(), drain::subscribe(), |c| c.graceful_shutdown()),
+        ),
+        &h1_conn,
     )
     .await;
     log_h2_flood(&h2_verdict, &flood_log_state, addr);
@@ -422,57 +450,68 @@ fn spawn_https_handler(
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 
         // kTLS upgrade requires the rustls handshake to happen on a
-        // `CorkStream<TcpStream>` adapter (ktls 6.x API). Wrap up-front
-        // when the feature is on; the cfg-gated branch costs nothing
-        // when compiled without it.
+        // `CorkStream<TcpStream>` adapter (ktls 6.x API). The boot probe
+        // decides, before the handshake, whether this connection is
+        // going to be upgraded: corked if so, bare socket (userspace TLS
+        // for the connection's life) when the kernel cannot offload. The
+        // cfg-gated branch costs nothing when compiled without it.
         #[cfg(all(target_os = "linux", feature = "ktls"))]
-        let inner_for_handshake = crate::ktls::cork_for_handshake(tcp_stream);
+        let handshake = crate::ktls::accept(&acceptor, tcp_stream, crate::ktls::offload_enabled());
         #[cfg(not(all(target_os = "linux", feature = "ktls")))]
-        let inner_for_handshake = tcp_stream;
+        let handshake = (*acceptor).accept(tcp_stream);
 
         let tls_start = std::time::Instant::now();
         let hs_timeout = state.config.load().tls_handshake_timeout_secs;
-        let mut tls_stream = match tokio::time::timeout(
-            std::time::Duration::from_secs(hs_timeout),
-            (*acceptor).accept(inner_for_handshake),
-        )
-        .await
-        {
-            Ok(Ok(s)) => {
-                metrics::METRICS
-                    .tls_handshake_duration
-                    .observe(tls_start.elapsed());
-                s
-            }
-            Ok(Err(e)) => {
-                if tls_handshake_log_allowed() {
-                    logq::line(&format!(
-                        "  tls handshake failed from {}: {e}",
-                        state.redact.ip_label(remote_addr.ip())
-                    ));
+        let mut tls_stream =
+            match tokio::time::timeout(std::time::Duration::from_secs(hs_timeout), handshake).await
+            {
+                Ok(Ok(s)) => {
+                    metrics::METRICS
+                        .tls_handshake_duration
+                        .observe(tls_start.elapsed());
+                    s
                 }
-                metrics::METRICS
-                    .tls_handshake_errors
-                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                return;
-            }
-            Err(_) => {
-                if tls_handshake_log_allowed() {
-                    logq::line(&format!(
-                        "  tls handshake timed out ({hs_timeout}s) from {remote_addr}"
-                    ));
+                Ok(Err(e)) => {
+                    if tls_handshake_log_allowed() {
+                        logq::line(&format!(
+                            "  tls handshake failed from {}: {e}",
+                            state.redact.ip_label(remote_addr.ip())
+                        ));
+                    }
+                    metrics::METRICS
+                        .tls_handshake_errors
+                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    return;
                 }
-                metrics::METRICS
-                    .tls_handshake_errors
-                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                return;
-            }
-        };
+                Err(_) => {
+                    if tls_handshake_log_allowed() {
+                        logq::line(&format!(
+                            "  tls handshake timed out ({hs_timeout}s) from {remote_addr}"
+                        ));
+                    }
+                    metrics::METRICS
+                        .tls_handshake_errors
+                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    return;
+                }
+            };
 
         // 0-RTT: Check if this connection accepted early data. Only the
         // first request on the connection can be early data. We pass
         // this flag to handle_https for method gating (425 Too Early).
-        let is_early_data = tls_stream.get_mut().1.early_data().is_some();
+        #[cfg(all(target_os = "linux", feature = "ktls"))]
+        let tls_conn = tls_stream.conn_mut();
+        #[cfg(not(all(target_os = "linux", feature = "ktls")))]
+        let tls_conn = tls_stream.get_mut().1;
+        let is_early_data = tls_conn.early_data().is_some();
+        // The key-exchange group the handshake agreed on (X25519MLKEM768 when the client offers
+        // it), counted per completed handshake. Read before any kTLS upgrade, like the client
+        // certificate below.
+        crate::tls::note_handshake_kx_group(
+            tls_conn
+                .negotiated_key_exchange_group()
+                .map(|group| group.name()),
+        );
         let early_flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(is_early_data));
 
         // mTLS: stable SHA-256 fingerprint of the leaf cert DER. See the
@@ -480,9 +519,7 @@ fn spawn_https_handler(
         // pseudo-DN. Forwarded as `X-Client-Cert-Fingerprint`. Read the
         // peer certificates BEFORE any kTLS upgrade — after the upgrade
         // the rustls connection state is gone (kernel owns the AEAD).
-        let client_cert_fingerprint: Option<String> = tls_stream
-            .get_ref()
-            .1
+        let client_cert_fingerprint: Option<String> = tls_conn
             .peer_certificates()
             .and_then(|certs| certs.first())
             .map(|cert| security::client_cert_fingerprint(cert.as_ref()));
@@ -490,9 +527,11 @@ fn spawn_https_handler(
 
         // Optionally swap the userspace TLS stream for an in-kernel
         // KtlsStream. The kernel takes over record framing + AEAD so
-        // hyper sees plaintext directly. Failure here closes the
-        // connection — there is no fall-back to userspace mode on the
-        // same stream (the cork adapter is consumed by `try_upgrade`).
+        // hyper sees plaintext directly. A connection handshaken bare
+        // (the boot probe found no kernel kTLS) is served on userspace
+        // TLS. A corked connection whose upgrade fails is closed: there
+        // is no fall-back to userspace mode on the same stream (the cork
+        // adapter is consumed by `try_upgrade`).
         //
         // The cfg-arms are mutually exclusive, so `io` resolves to a
         // single concrete type per build (no dyn / boxing needed —
@@ -505,11 +544,11 @@ fn spawn_https_handler(
         // ALPN selected `h2`: the connection is HTTP/2 by agreement, and the guard refuses
         // one that does not open with the client preface (#663). Read before any kTLS
         // upgrade, for the reason the client certificate is.
-        let negotiated_h2 = tls_stream.get_ref().1.alpn_protocol() == Some(b"h2".as_slice());
+        let negotiated_h2 = tls_conn.alpn_protocol() == Some(b"h2".as_slice());
         #[cfg(all(target_os = "linux", feature = "ktls"))]
-        let io = match crate::ktls::try_upgrade(tls_stream).await {
-            Ok(ktls_stream) => {
-                h2_guard::H2Guard::new(ktls_stream, h2_limits).http2_was_negotiated(negotiated_h2)
+        let io = match tls_stream.into_served().await {
+            Ok(served) => {
+                h2_guard::H2Guard::new(served, h2_limits).http2_was_negotiated(negotiated_h2)
             }
             Err(e) => {
                 logq::line(&format!("  kTLS upgrade failed, closing connection: {e}"));
@@ -523,6 +562,12 @@ fn spawn_https_handler(
         // `linger`). HTTP/2 ends one stream instead, so its requests never arm it.
         let armed = linger::Armed::default();
         let io = TokioIo::new(linger::Linger::new(io, armed.clone()));
+        // HTTP/2: a stream whose client leaves its response waiting past `send_stall_secs`
+        // is reset, and the connection's static responses share its slots (`h2_stream`).
+        let h2_conn = h2_stream::Conn::new(state.cfg().send_stall_secs);
+        // HTTP/1.1: the same deadline, for the connection (see `h2_stream::serve_http1`).
+        let h1 = h2_stream::http1_stream(state.cfg().send_stall_secs);
+        let h1_conn = h1.clone();
         // Connection-level idle timeout. 1h to cover long-lived HTTP/2
         // mux / WebSocket / SSE; per-request timeouts are in process_request.
         let conn = builder.serve_connection_with_upgrades(
@@ -532,22 +577,32 @@ fn spawn_https_handler(
                 let early_flag = early_flag.clone();
                 let client_fp = client_fp.clone();
                 let armed = (!negotiated_h2).then(|| armed.clone());
+                let h2 = req.version() == hyper::Version::HTTP_2;
+                let h2_conn = h2.then(|| h2_conn.clone());
+                let h1 = (!h2).then(|| h1.clone());
                 let held = held.clone();
                 #[cfg(feature = "tls-fingerprint")]
                 let tls_fp_identity = tls_fp_identity.clone();
                 async move {
-                    // Fast-path: health probes bypass the full pipeline (~1us vs ~5us).
+                    // Fast-path: health probes bypass the full pipeline (~1us vs ~5us). A target
+                    // with userinfo is no probe: it goes on to the pipeline, whose gate answers it
+                    // 400 as HTTP/3 and :80 do (`security::target_has_userinfo`).
                     let path = req.uri().path();
-                    if path == "/healthz" {
+                    let probe = (path == "/healthz" || path == "/readyz")
+                        && !security::target_has_userinfo(&req);
+                    if probe && path == "/healthz" {
                         return Ok(text_response(StatusCode::OK, "ok"));
                     }
-                    if path == "/readyz" {
+                    if probe && path == "/readyz" {
                         return Ok(text_response(StatusCode::OK, "ready"));
                     }
 
                     // RFC 9112 §3.2: an HTTP/1.1 request without exactly one valid Host is a 400.
                     if http1_host_is_wrong(&req) {
                         return Ok(bad_request_and_close());
+                    }
+                    if http2_content_length_is_wrong(&req) {
+                        return Ok(text_response(StatusCode::BAD_REQUEST, "bad request"));
                     }
                     // RFC 9110 §7.6.1: headers named in `Connection` are not for the next hop.
                     // Before the attestations below, so nothing zion sets can be named away.
@@ -581,14 +636,19 @@ fn spawn_https_handler(
                             .boxed(),
                         None => b.map_err(|e| -> BoxError { Box::new(e) }).boxed(),
                     });
-                    process_request(req_boxed, state, remote_addr, was_early).await
+                    let stream = h2_conn.and_then(h2_stream::enter).or(h1);
+                    let resp = process_request(req_boxed, state, remote_addr, was_early).await?;
+                    Ok::<_, hyper::Error>(h2_stream::watch(resp, stream.as_ref()))
                 }
             }),
         );
         tokio::pin!(conn);
-        let _ = tokio::time::timeout(
-            std::time::Duration::from_secs(3600),
-            drain::serve(conn.as_mut(), drain::subscribe(), |c| c.graceful_shutdown()),
+        let _ = h2_stream::serve_http1(
+            tokio::time::timeout(
+                std::time::Duration::from_secs(3600),
+                drain::serve(conn.as_mut(), drain::subscribe(), |c| c.graceful_shutdown()),
+            ),
+            &h1_conn,
         )
         .await;
         log_h2_flood(&h2_verdict, &flood_log_state, remote_addr);
@@ -607,6 +667,19 @@ fn http1_host_is_wrong<B>(req: &Request<B>) -> bool {
         (Some(only), None) => !only.to_str().is_ok_and(security::is_valid_host),
         _ => true,
     }
+}
+
+/// Whether an HTTP/2 request breaks RFC 9113 §8.1.1 on `Content-Length`: lines that do not
+/// declare one valid length. Such a request is malformed and an intermediary must not forward
+/// it. h2 resets the stream itself when the first `content-length` line is not a number, and
+/// checks only that line against the DATA frames, so a second line with another value (`0`
+/// then `1000` on a request that ended with its headers) reached the upstream as written.
+/// hyper refuses such an HTTP/1.1 request itself. Both listeners ask this: the TLS one, and
+/// the plaintext one, which speaks HTTP/2 to a client that opens with the preface and forwards
+/// an ACME challenge it does not hold.
+fn http2_content_length_is_wrong<B>(req: &Request<B>) -> bool {
+    req.version() == hyper::Version::HTTP_2
+        && crate::http_util::content_length(req.headers()).is_err()
 }
 
 /// A 400 that also ends the connection: a client that sends a request the protocol forbids is not
@@ -667,6 +740,30 @@ mod host_tests {
         assert!(!http1_host_is_wrong(&req(Version::HTTP_2, &[])));
         assert!(!http1_host_is_wrong(&req(Version::HTTP_3, &[])));
     }
+
+    fn with_content_length(version: Version, values: &[&str]) -> Request<()> {
+        let mut b = Request::builder().version(version).method("POST").uri("/p");
+        for v in values {
+            b = b.header("content-length", *v);
+        }
+        b.body(()).unwrap()
+    }
+
+    #[test]
+    fn an_http2_request_needs_one_valid_content_length_when_it_has_any() {
+        use super::http2_content_length_is_wrong as wrong;
+        for ok in [&[][..], &["0"], &["1000"], &["5", "5"]] {
+            assert!(!wrong(&with_content_length(Version::HTTP_2, ok)), "{ok:?}");
+        }
+        for bad in [&["0", "1000"][..], &["5", "abc"], &["5, 7"]] {
+            assert!(wrong(&with_content_length(Version::HTTP_2, bad)), "{bad:?}");
+            // HTTP/1.1 framing is hyper's, which refuses these before zion sees them
+            assert!(
+                !wrong(&with_content_length(Version::HTTP_11, bad)),
+                "{bad:?}"
+            );
+        }
+    }
 }
 
 /// Validate Host header to prevent header injection in redirects.
@@ -717,6 +814,12 @@ pub(crate) async fn handle_http(
     // copy is forged.
     security::strip_transport_attestations(req.headers_mut());
 
+    // RFC 9113 §8.1.1, as on the TLS listener: this one speaks h2c too, and its ACME fallback
+    // forwards the request without the HTTPS pipeline.
+    if http2_content_length_is_wrong(&req) {
+        return Ok(empty_response(StatusCode::BAD_REQUEST));
+    }
+
     // The client as the HTTPS pipeline resolves it: behind a trusted proxy, the rate limit,
     // the snapshot gate and the address the ACME fallback forwards go by the client the proxy
     // names, not by the proxy (a private address, internal under the default rule).
@@ -736,6 +839,19 @@ pub(crate) async fn handle_http(
     // URI length cap: the same function the HTTPS pipeline's gate uses.
     if dispatch::uri_too_long(&req) {
         return Ok(empty_response(StatusCode::URI_TOO_LONG));
+    }
+
+    // Userinfo in the target's authority (absolute-form, an h2c `:authority`) is a 400 here as in
+    // the HTTPS pipeline's gate, and for the same reason: the ACME fallback below routes on the
+    // authority and forwards it (`security::target_has_userinfo`).
+    if security::target_has_userinfo(&req) {
+        return Ok(empty_response(StatusCode::BAD_REQUEST));
+    }
+
+    // One authority per request, as in the HTTPS pipeline: the ACME fallback below routes by
+    // the target's authority and forwards the `Host` header.
+    if security::authority_is_ambiguous(&req) {
+        return Ok(empty_response(StatusCode::BAD_REQUEST));
     }
 
     // Normalize the path before ANYTHING below decides from it (RFC 3986 §6.2.2): this
@@ -801,12 +917,25 @@ pub(crate) async fn handle_http(
             };
             cfg.router.at(host.as_deref(), path).cloned()
         };
-        // Only a route with nothing to bypass may take this shortcut, with a path the
-        // route accepts (`;`, `%2F`); otherwise fall through to the redirect (the HTTPS
-        // pipeline then applies auth/WAF and answers the path itself).
-        if let Some(rule) = rule
-            .filter(|r| r.serves_acme_fallback() && dispatch::path_shape(&cfg, r, &req).is_none())
-        {
+        // The shortcut runs only some of the pipeline's gates, so it takes only what an HTTP-01
+        // validation is: a GET (RFC 8555 §8.3) or a HEAD, with no body. That leaves the method
+        // whitelist, CORS and the body gates (which pass a bodyless request) nothing to check.
+        // It also takes only a `Host` the TLS listener accepts (exactly one valid line on
+        // HTTP/1.1, RFC 9112 §3.2): that listener answers 400 to any other before routing, while
+        // this one would route on the first line or on no host at all, and forward the client's
+        // value upstream (`X-Forwarded-Host`, and `Host` under `preserve_host`).
+        // The route must have nothing else to bypass (`serves_acme_fallback`, no circuit
+        // breaker) and accept the path (`;`, `%2F`). Anything else falls through to the
+        // redirect, and the HTTPS pipeline applies every gate.
+        let challenge_fetch = matches!(*req.method(), hyper::Method::GET | hyper::Method::HEAD)
+            && hyper::body::Body::is_end_stream(req.body())
+            && !http1_host_is_wrong(&req);
+        if let Some(rule) = rule.filter(|r| {
+            challenge_fetch
+                && r.serves_acme_fallback()
+                && !dispatch::has_circuit_breaker(&cfg, r)
+                && dispatch::path_shape(&cfg, r, &req).is_none()
+        }) {
             // This path skips process_request, so drop the identity headers the
             // pipeline would have scrubbed: upstreams trust X-Auth-* as verified.
             dispatch::scrub_reserved_identity_headers(req.headers_mut());
@@ -815,6 +944,11 @@ pub(crate) async fn handle_http(
             }
             // and the route's header policy, as the pipeline applies it
             if let Some(resp) = rule.headers.apply(req.headers_mut()) {
+                return Ok(resp);
+            }
+            // The virtual patches apply to every route, so they cannot rule a route out: run
+            // the pipeline's own gate, at the same point (after the header policy).
+            if let Some(resp) = dispatch::virtual_patch(&cfg, &state, remote_addr, &req) {
                 return Ok(resp);
             }
             if rule.preserve_host {

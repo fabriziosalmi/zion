@@ -18,5 +18,7 @@ openssl req -x509 -newkey rsa:2048 -nodes \
   -subj "/CN=bench.local" \
   -addext "subjectAltName=DNS:bench.local,DNS:localhost,IP:127.0.0.1"
 
-chmod 600 tls.key
+# Throwaway bench key, bind-mounted read-only into containers that run as UID 10001:
+# on a Linux host a 0600 file owned by the invoking user would be unreadable there.
+chmod 644 tls.key
 echo "Generated: tls.crt + tls.key (CN=bench.local, valid 365 days)"

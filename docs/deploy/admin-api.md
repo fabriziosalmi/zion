@@ -94,6 +94,8 @@ Turn it on only when the pushed config is meant to be the source of truth: a `zi
 | `internal-ip` (default) | Plain HTTP. The connection **peer** must be a loopback / private-range IP (the same gate as `/_zion/snapshot.json`). |
 | `mtls` | TLS with a **required** client certificate chaining to `admin.client_ca_path`. A completed handshake **is** the authorization — only CA-signed clients ever reach the HTTP layer, so the peer's IP no longer matters and the listener can safely bind a routable interface. Requires `admin.client_ca_path` (validated at load), its own CA: the data-plane `tls.client_ca_path` is not used, so a client certificate issued to call the gateway does not open the admin API (before 0.9.8 it did). |
 
+The admin CA is a private CA that signs client certificates, so Chrome's rule on P-256 CA certificates (server chains to a Chrome Root Store root, from 2027-03-15) does not concern it; the admin listener serves the `[tls] cert_path` certificate, which zion checks like every served one ([TLS: Chrome's ECDSA P-256 CA rule](../config/tls#chrome-s-ecdsa-p-256-ca-rule)).
+
 For `internal-ip`, authorization is checked on the **TCP connection peer**, never on a forwarded header — `X-Forwarded-For` and `X-Client-Cert-*` are deliberately **not trusted** (admin auth is not transitive through a proxy). For `mtls`, the client cert is verified by rustls against the configured CA during the handshake; a missing or untrusted cert drops the connection before any request is served.
 
 ### Enabling mTLS

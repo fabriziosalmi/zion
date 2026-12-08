@@ -380,7 +380,7 @@ pub struct PreserveHost;
 /// Rewrite URI for upstream forwarding and add proxy headers.
 /// Uses pre-parsed scheme+authority from config — only path is set at runtime.
 #[inline]
-fn prepare_request<B>(
+fn prepare_request<B: hyper::body::Body>(
     mut req: Request<B>,
     scheme: &hyper::http::uri::Scheme,
     authority: &hyper::http::uri::Authority,
@@ -431,6 +431,7 @@ const X_FORWARDED_PROTO: HeaderName = HeaderName::from_static("x-forwarded-proto
 const X_REAL_IP: HeaderName = HeaderName::from_static("x-real-ip");
 const PROXY_CONNECTION: HeaderName = HeaderName::from_static("proxy-connection");
 const KEEP_ALIVE: HeaderName = HeaderName::from_static("keep-alive");
+const PROXY_AUTHENTICATION_INFO: HeaderName = HeaderName::from_static("proxy-authentication-info");
 const TRACEPARENT: HeaderName = HeaderName::from_static("traceparent");
 
 /// The `X-Forwarded-For` that `append` sends: every inbound line joined in order with `, `,
@@ -455,26 +456,49 @@ fn appended_xff(headers: &hyper::HeaderMap, client: &HeaderValue) -> HeaderValue
 /// and the WebSocket upgrade ([`proxy_websocket`]). Strips the dangerous
 /// hop-by-hop / credential headers that must never reach the upstream
 /// (Transfer-Encoding, TE, Trailer, Proxy-Authorization, Proxy-Connection,
-/// Keep-Alive), drops the inbound Host (re-surfaced as `X-Forwarded-Host` for
-/// vhost-routing upstreams), and sets the `X-Forwarded-*` / `X-Real-IP` trust
+/// Keep-Alive), drops the inbound Host (the request's host is re-surfaced as `X-Forwarded-Host`
+/// for vhost-routing upstreams), and sets the `X-Forwarded-*` / `X-Real-IP` trust
 /// headers per the XFF policy. `Connection` / `Upgrade` are intentionally left
 /// to the caller: the normal proxy strips `Connection`, a WS upgrade keeps
-/// both for the handshake.
-fn apply_forwarding_hygiene<B>(
+/// both for the handshake. `Content-Length` is set from the body that is sent
+/// ([`frame_by_body`]), never copied from the client.
+fn apply_forwarding_hygiene<B: hyper::body::Body>(
     req: &mut Request<B>,
     remote_addr: Option<SocketAddr>,
     proto: &str,
     xff_mode: XffMode,
 ) {
-    // Capture the inbound host for X-Forwarded-Host before we strip it: the Host header, or the
-    // URI authority when there is none (HTTP/2 carries it there and sends no Host header).
+    frame_by_body(req);
+    // Capture the request's host for X-Forwarded-Host before we strip the Host header. It is read
+    // from the field routing and the cache key read it from (`security::request_host`): the URI
+    // authority when the target has one (absolute-form, an HTTP/2 or HTTP/3 `:authority`), else
+    // the Host header. RFC 9112 §3.2.2: the target's host replaces a Host received with it. Read
+    // from the Host header first, `GET http://shop.example/` with `Host: evil.example` was routed
+    // and cached as shop.example's while the origin was told evil.example, and the answer it built
+    // for evil.example was stored under shop.example's key, for every client of shop.example.
     // Whatever X-Forwarded-Host the client sent is discarded either way.
-    let inbound_host = req.headers().get(hyper::header::HOST).cloned().or_else(|| {
-        req.uri()
-            .authority()
-            .and_then(|a| hyper::header::HeaderValue::from_str(a.as_str()).ok())
-    });
+    //
+    // A value with an `@` is never forwarded, whichever field it came from: userinfo is not a
+    // host. `http://shop.example@evil.example/` told the origin `shop.example@evil.example` (links
+    // built from it go to evil.example) and `http://user:pass@shop.example/` gave it the
+    // password. The pipeline and the `:80` handler refuse such a target with a 400
+    // (`security::target_has_userinfo`), and a `Host` header with one, or one that names another
+    // host than the target, with a 400 too (`security::authority_is_ambiguous`); this holds for
+    // any path that skips them. Routing and the cache key find no host in such a value
+    // (`request_host` refuses an `@`), so telling the origin none keeps the three in agreement.
+    let inbound_host = match req.uri().authority() {
+        Some(a) => hyper::header::HeaderValue::from_str(a.as_str()).ok(),
+        None => req.headers().get(hyper::header::HOST).cloned(),
+    }
+    .filter(|h| !h.as_bytes().contains(&b'@'));
     req.headers_mut().remove(&X_FORWARDED_HOST);
+    // `X_Real_IP`, `X.Forwarded.Proto` and the like: copies that the code below neither
+    // overwrites nor reads, and that a CGI-style or PHP upstream reads as zion's own header
+    // (merged with it, or in its place).
+    crate::reserved_headers::drop_other_spellings(
+        req.headers_mut(),
+        &crate::reserved_headers::FORWARDING_HEADERS,
+    );
     let preserve_host = req.extensions().get::<PreserveHost>().is_some();
     // RFC 9110 §7.6.3: name this proxy in `Via` (also what loop detection reads).
     let inbound_version = req.version();
@@ -526,17 +550,48 @@ fn apply_forwarding_hygiene<B>(
             PROTO_HTTP.clone()
         },
     );
-    // X-Forwarded-Host: re-surface the original Host so a vhost-routing
+    // X-Forwarded-Host: re-surface the request's host so a vhost-routing
     // upstream still sees it (the module doc claimed this header was set but
     // it never was).
     if let Some(host) = inbound_host {
         // `preserve_host`: the client's host is also the upstream's `Host`, as received
-        // (for an HTTP/2 client, its `:authority`). The pooled client only adds `Host` when
-        // it is absent, so this survives the URI rewrite.
+        // (the target's authority when it has one, an HTTP/2 client's `:authority`). The pooled
+        // client only adds `Host` when it is absent, so this survives the URI rewrite.
         if preserve_host {
             req.headers_mut().insert(hyper::header::HOST, host.clone());
         }
         req.headers_mut().insert(X_FORWARDED_HOST, host);
+    }
+}
+
+/// Make the request's `Content-Length` say what the upstream client sends.
+///
+/// hyper frames an upstream request from its body: an empty body as no body at all, a body of
+/// known length with that length, and a body of unknown length with a valid `Content-Length`
+/// when the request has one (it never writes more than that, and a body that ends short
+/// aborts the connection) or chunked when it has none. It writes the request's own
+/// `Content-Length` lines as they are, though. A client's value the body did not match (an
+/// HTTP/3 one h3 never checks, a second HTTP/2 line h2 never reads, a body the WAF buffered)
+/// told the upstream to wait for bytes that never came, and on a pooled keep-alive connection
+/// the upstream read the next request as the rest of this body. Every line the client sent is
+/// dropped here and one is written for the body that goes: `0` for an empty body when the
+/// client declared a length, the length of a body that knows it, the client's single valid
+/// value for a streamed body (hyper holds the body to it), and none otherwise.
+fn frame_by_body<B: hyper::body::Body>(req: &mut Request<B>) {
+    let declared = crate::http_util::content_length(req.headers());
+    let body = req.body();
+    let length = if body.is_end_stream() {
+        // hyper sends no body: say so if the client said anything.
+        (declared != Ok(None)).then_some(0)
+    } else if let Some(exact) = body.size_hint().exact() {
+        Some(exact)
+    } else {
+        declared.ok().flatten()
+    };
+    let headers = req.headers_mut();
+    headers.remove(hyper::header::CONTENT_LENGTH);
+    if let Some(length) = length {
+        headers.insert(hyper::header::CONTENT_LENGTH, HeaderValue::from(length));
     }
 }
 
@@ -637,22 +692,28 @@ fn watch_upstream_body(
 /// standard set plus any header named in the response's own `Connection` token
 /// list (RFC 9110 §7.6.1: "intermediaries MUST ... remove ... fields ... listed
 /// in the Connection header field").
+///
+/// Every `Connection` line counts, read as bytes (RFC 9110 §5.3: the lines are one list).
+/// Reading the first line only, as text, let `Connection: keep-alive` followed by
+/// `Connection: X-Backend-Session` (or a first line with a byte that is not ASCII) pass
+/// `X-Backend-Session` to the client, and into the cache entry a hit replays to everyone.
 fn scrub_response_hop_by_hop(headers: &mut hyper::HeaderMap) {
     // Headers nominated by the Connection token list, e.g.
     // `Connection: close, X-Foo` also strips `X-Foo`.
-    if let Some(conn) = headers.get(hyper::header::CONNECTION).cloned() {
-        if let Ok(conn) = conn.to_str() {
-            for token in conn.split(',') {
-                let name = token.trim();
-                // "close"/"keep-alive" are connection options, not field names.
-                if !name.is_empty()
-                    && !name.eq_ignore_ascii_case("close")
-                    && !name.eq_ignore_ascii_case("keep-alive")
-                {
-                    headers.remove(name);
-                }
-            }
-        }
+    let named: Vec<hyper::header::HeaderName> = headers
+        .get_all(hyper::header::CONNECTION)
+        .iter()
+        .flat_map(|line| line.as_bytes().split(|&b| b == b','))
+        .map(<[u8]>::trim_ascii)
+        // "close"/"keep-alive" are connection options, not field names; a token that is not
+        // a field name names nothing to remove.
+        .filter(|token| {
+            !token.eq_ignore_ascii_case(b"close") && !token.eq_ignore_ascii_case(b"keep-alive")
+        })
+        .filter_map(|token| hyper::header::HeaderName::from_bytes(token).ok())
+        .collect();
+    for name in named {
+        headers.remove(name);
     }
     // The standard hop-by-hop set (RFC 9110 §7.6.1 + well-known extras).
     headers.remove(hyper::header::CONNECTION);
@@ -661,6 +722,8 @@ fn scrub_response_hop_by_hop(headers: &mut hyper::HeaderMap) {
     headers.remove(hyper::header::TRAILER);
     headers.remove(hyper::header::UPGRADE);
     headers.remove(hyper::header::PROXY_AUTHENTICATE);
+    // For the next client on the response chain only, which is zion (RFC 9110 §11.7.3).
+    headers.remove(&PROXY_AUTHENTICATION_INFO);
     headers.remove(&PROXY_CONNECTION);
     headers.remove(&KEEP_ALIVE);
 }
@@ -1709,10 +1772,15 @@ mod tests {
             "upstream=https://api.internal trace_id=-"
         );
     }
+    use http_body_util::Empty;
     use hyper::http::uri::{Authority, Scheme};
 
-    fn make_request(method: &str, uri: &str) -> Request<()> {
-        Request::builder().method(method).uri(uri).body(()).unwrap()
+    fn make_request(method: &str, uri: &str) -> Request<Empty<Bytes>> {
+        Request::builder()
+            .method(method)
+            .uri(uri)
+            .body(Empty::<Bytes>::new())
+            .unwrap()
     }
 
     fn scheme() -> Scheme {
@@ -1751,12 +1819,203 @@ mod tests {
             .uri("/test")
             .header(hyper::header::HOST, "original.com")
             .header(hyper::header::CONNECTION, "keep-alive")
-            .body(())
+            .body(Empty::<Bytes>::new())
             .unwrap();
         let req =
             prepare_request(req, &scheme(), &authority(), None, "https", XffMode::Append).unwrap();
         assert!(req.headers().get(hyper::header::HOST).is_none());
         assert!(req.headers().get(hyper::header::CONNECTION).is_none());
+    }
+
+    /// `body` sent with the client's `Content-Length` lines `declared`: the lines prepared for the
+    /// upstream.
+    fn forwarded_content_length(body: ReqBody, declared: &[&str]) -> Vec<String> {
+        let mut req = Request::builder().method("POST").uri("/upload");
+        for value in declared {
+            req = req.header(hyper::header::CONTENT_LENGTH, *value);
+        }
+        let req = prepare_request(
+            req.body(body).unwrap(),
+            &scheme(),
+            &authority(),
+            None,
+            "https",
+            XffMode::Append,
+        )
+        .unwrap();
+        req.headers()
+            .get_all(hyper::header::CONTENT_LENGTH)
+            .iter()
+            .map(|v| v.to_str().unwrap().to_string())
+            .collect()
+    }
+
+    fn whole(bytes: &'static [u8]) -> ReqBody {
+        Full::new(Bytes::from_static(bytes))
+            .map_err(|never| match never {})
+            .boxed()
+    }
+
+    /// A body of unknown length, as an HTTP/3 or a chunked one is.
+    fn streamed(bytes: &'static [u8]) -> ReqBody {
+        let frames: Vec<Result<hyper::body::Frame<Bytes>, crate::http_util::BoxError>> =
+            vec![Ok(hyper::body::Frame::data(Bytes::from_static(bytes)))];
+        http_body_util::StreamBody::new(tokio_stream::iter(frames)).boxed()
+    }
+
+    #[test]
+    fn an_empty_body_is_forwarded_with_length_zero_whatever_the_client_declared() {
+        // the HTTP/3 request the WAF buffered: 1000 declared, nothing sent
+        assert_eq!(forwarded_content_length(whole(b""), &["1000"]), ["0"]);
+        // the HTTP/2 request with two lines, h2 having checked only the first
+        assert_eq!(forwarded_content_length(whole(b""), &["0", "1000"]), ["0"]);
+        assert_eq!(forwarded_content_length(whole(b""), &["0"]), ["0"]);
+        // no length declared, none sent: hyper sends no body
+        assert!(forwarded_content_length(whole(b""), &[]).is_empty());
+    }
+
+    #[test]
+    fn a_body_of_known_length_is_forwarded_with_that_length_alone() {
+        assert_eq!(
+            forwarded_content_length(whole(b"hello"), &["5", "1000"]),
+            ["5"]
+        );
+        assert_eq!(forwarded_content_length(whole(b"hello"), &["1000"]), ["5"]);
+        assert_eq!(
+            forwarded_content_length(whole(b"hello"), &["5", "5"]),
+            ["5"]
+        );
+        assert_eq!(forwarded_content_length(whole(b"hello"), &[]), ["5"]);
+    }
+
+    #[test]
+    fn a_streamed_body_keeps_one_valid_declared_length_and_no_invalid_one() {
+        // hyper holds a streamed body to a valid length: one line of it goes
+        assert_eq!(forwarded_content_length(streamed(b"hello"), &["5"]), ["5"]);
+        assert_eq!(
+            forwarded_content_length(streamed(b"hello"), &["5, 5", "5"]),
+            ["5"]
+        );
+        // lines that disagree declare nothing: hyper chunks the body, with no length beside it
+        assert!(forwarded_content_length(streamed(b"hello"), &["5", "7"]).is_empty());
+        assert!(forwarded_content_length(streamed(b"hello"), &["abc"]).is_empty());
+        assert!(forwarded_content_length(streamed(b"hello"), &[]).is_empty());
+    }
+
+    /// The upstream is told the host zion routes and caches the request on
+    /// (`security::request_host`): the target's authority when it has one, the `Host` header
+    /// otherwise (RFC 9112 §3.2.2). It was told the `Host` header's whenever there was one, so an
+    /// absolute-form target, or an HTTP/2 `:authority` sent with a `host` field, named one host
+    /// to the cache and another to the origin.
+    #[test]
+    fn the_upstream_is_told_the_host_the_request_is_routed_on() {
+        for (uri, host, expected) in [
+            (
+                "http://shop.example/p",
+                Some("evil.example"),
+                "shop.example",
+            ),
+            (
+                "https://Shop.Example:8443/p",
+                Some("evil.example"),
+                "Shop.Example:8443",
+            ),
+            ("http://shop.example/p", None, "shop.example"),
+            ("/p", Some("shop.example"), "shop.example"),
+        ] {
+            for preserve in [false, true] {
+                let mut b = Request::builder().method("GET").uri(uri);
+                if let Some(h) = host {
+                    b = b.header(hyper::header::HOST, h);
+                }
+                let mut req = b.body(Empty::<Bytes>::new()).unwrap();
+                if preserve {
+                    req.extensions_mut().insert(PreserveHost);
+                }
+                assert_eq!(
+                    crate::security::request_host(&req).as_deref(),
+                    Some(expected.to_ascii_lowercase().split(':').next().unwrap()),
+                    "{uri} {host:?}: what routing and the cache key read"
+                );
+                let req =
+                    prepare_request(req, &scheme(), &authority(), None, "https", XffMode::Append)
+                        .unwrap();
+                assert_eq!(
+                    req.headers().get("x-forwarded-host").unwrap(),
+                    expected,
+                    "{uri} {host:?} preserve_host={preserve}"
+                );
+                let sent_host = req.headers().get(hyper::header::HOST);
+                if preserve {
+                    assert_eq!(sent_host.unwrap(), expected, "{uri} {host:?}: Host");
+                } else {
+                    assert!(
+                        sent_host.is_none(),
+                        "{uri} {host:?}: the pooled client adds its own"
+                    );
+                }
+            }
+        }
+    }
+
+    /// No host with userinfo reaches the upstream, in `X-Forwarded-Host` or as `Host` with
+    /// `preserve_host`, from the target's authority or from a `Host` header: the gate that
+    /// refuses such a target is not what keeps it from the origin. Routing and the cache key
+    /// found no host in it, and the upstream is told none (the pooled client adds its own `Host`).
+    #[test]
+    fn a_host_with_userinfo_is_never_forwarded() {
+        for (uri, host) in [
+            ("http://shop.example@evil.example/p", None),
+            ("http://user:pass@shop.example/p", None),
+            ("http://user:pass@shop.example/p", Some("shop.example")),
+            (
+                "https://shop.example@evil.example:8443/p",
+                Some("evil.example"),
+            ),
+            ("/p", Some("user:pass@shop.example")),
+            ("/p", Some("shop.example@evil.example")),
+        ] {
+            for preserve in [false, true] {
+                let mut b = Request::builder().method("GET").uri(uri);
+                if let Some(h) = host {
+                    b = b.header(hyper::header::HOST, h);
+                }
+                let mut req = b.body(Empty::<Bytes>::new()).unwrap();
+                req.headers_mut().insert(
+                    "x-forwarded-host",
+                    HeaderValue::from_static("client.example"),
+                );
+                if preserve {
+                    req.extensions_mut().insert(PreserveHost);
+                }
+                assert_eq!(
+                    crate::security::request_host(&req),
+                    None,
+                    "{uri} {host:?}: routing and the cache key find no host"
+                );
+                let req =
+                    prepare_request(req, &scheme(), &authority(), None, "https", XffMode::Append)
+                        .unwrap();
+                let at = |name: hyper::header::HeaderName| {
+                    req.headers()
+                        .get_all(&name)
+                        .iter()
+                        .map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned())
+                        .collect::<Vec<_>>()
+                };
+                assert_eq!(
+                    at(X_FORWARDED_HOST),
+                    Vec::<String>::new(),
+                    "{uri} {host:?} preserve_host={preserve}: X-Forwarded-Host"
+                );
+                assert_eq!(
+                    at(hyper::header::HOST),
+                    Vec::<String>::new(),
+                    "{uri} {host:?} preserve_host={preserve}: Host"
+                );
+                assert_eq!(req.uri().to_string(), "http://127.0.0.1:8000/p");
+            }
+        }
     }
 
     #[test]
@@ -1791,6 +2050,31 @@ mod tests {
         assert_eq!(headers.get("X-Keep-Me").unwrap(), "ok");
     }
 
+    /// Every `Connection` line names fields to remove, whatever line it is and whatever bytes
+    /// it carries: a field named on the second line, or on a line that is not ASCII, used to
+    /// reach the client and the cache entry every hit replays.
+    #[test]
+    fn scrub_reads_every_connection_line_as_bytes() {
+        let mut headers = hyper::HeaderMap::new();
+        for (name, value) in [
+            ("connection", &b"keep-alive"[..]),
+            ("connection", b"X-Backend-Session"),
+            ("connection", b"X-Opaque-Hop, caf\xe9"),
+            ("x-backend-session", b"abc"),
+            ("x-opaque-hop", b"1"),
+            ("proxy-authentication-info", b"nextnonce=\"n\""),
+            ("x-keep-me", b"ok"),
+        ] {
+            headers.append(
+                hyper::header::HeaderName::from_static(name),
+                hyper::header::HeaderValue::from_bytes(value).unwrap(),
+            );
+        }
+        scrub_response_hop_by_hop(&mut headers);
+        let left: Vec<&str> = headers.keys().map(|n| n.as_str()).collect();
+        assert_eq!(left, ["x-keep-me"], "named on a later or non-ASCII line");
+    }
+
     #[test]
     fn prepare_adds_forwarding_headers() {
         let req = make_request("GET", "/test");
@@ -1807,6 +2091,63 @@ mod tests {
         assert_eq!(req.headers().get("X-Forwarded-For").unwrap(), "1.2.3.4");
         assert_eq!(req.headers().get("X-Real-IP").unwrap(), "1.2.3.4");
         assert_eq!(req.headers().get("X-Forwarded-Proto").unwrap(), "https");
+    }
+
+    #[test]
+    fn prepare_drops_every_other_spelling_of_a_forwarding_header_it_sets() {
+        // A CGI-style upstream reads `X_Real_IP` as `X-Real-IP` and joins the two values
+        // (Python's wsgiref put the client's claim first, ahead of zion's). PHP also reads
+        // `X.Real.IP` as `X-Real-IP`, and its built-in server kept the copy that came last, so a
+        // dashed decoy sent first (overwritten by zion in place) let the dotted copy win.
+        let addr: SocketAddr = "1.2.3.4:5678".parse().unwrap();
+        for xff_mode in [XffMode::Append, XffMode::Rewrite, XffMode::Drop] {
+            let req = Request::builder()
+                .uri("/test")
+                .header(hyper::header::HOST, "a.example")
+                .header("X_Forwarded_For", "203.0.113.66")
+                .header("X_Real_IP", "203.0.113.66")
+                .header("x-real_ip", "203.0.113.66")
+                .header("X_Forwarded_Proto", "forged")
+                .header("X_Forwarded_Host", "evil.example")
+                .header("X-Real-IP", "decoy")
+                .header("X.Real.IP", "6.6.6.6")
+                .header("X-Forwarded-Proto", "decoy")
+                .header("X.Forwarded.Proto", "forged")
+                .header("X.Forwarded.For", "6.6.6.6")
+                .header("X~Forwarded~Host", "evil.example")
+                .header("X_Other", "kept")
+                .header("X.Other", "kept")
+                .body(Empty::<Bytes>::new())
+                .unwrap();
+            let req = prepare_request(req, &scheme(), &authority(), Some(addr), "https", xff_mode)
+                .unwrap();
+            let h = req.headers();
+            for alias in [
+                "x_forwarded_for",
+                "x_real_ip",
+                "x-real_ip",
+                "x_forwarded_proto",
+                "x_forwarded_host",
+                "x.real.ip",
+                "x.forwarded.proto",
+                "x.forwarded.for",
+                "x~forwarded~host",
+            ] {
+                assert!(
+                    !h.contains_key(alias),
+                    "{xff_mode:?}: {alias} reached the upstream"
+                );
+            }
+            assert_eq!(h.get("X-Real-IP").unwrap(), "1.2.3.4", "{xff_mode:?}");
+            assert_eq!(h.get("X-Forwarded-Proto").unwrap(), "https", "{xff_mode:?}");
+            assert_eq!(
+                h.get("X-Forwarded-Host").unwrap(),
+                "a.example",
+                "{xff_mode:?}"
+            );
+            assert_eq!(h.get("X_Other").unwrap(), "kept", "{xff_mode:?}");
+            assert_eq!(h.get("X.Other").unwrap(), "kept", "{xff_mode:?}");
+        }
     }
 
     #[test]
@@ -1865,7 +2206,7 @@ mod tests {
         let req = Request::builder()
             .method("GET")
             .uri("http://example.com")
-            .body(())
+            .body(Empty::<Bytes>::new())
             .unwrap();
         assert!(
             prepare_request(req, &scheme(), &authority(), None, "https", XffMode::Append).is_some()
@@ -1934,16 +2275,16 @@ mod tests {
 
     /// Helper: build a request that already carries an attacker-controlled
     /// X-Forwarded-For header, simulating a client trying to spoof their IP.
-    fn req_with_spoofed_xff(spoofed: &str) -> Request<()> {
+    fn req_with_spoofed_xff(spoofed: &str) -> Request<Empty<Bytes>> {
         Request::builder()
             .method("GET")
             .uri("/test")
             .header("X-Forwarded-For", spoofed)
-            .body(())
+            .body(Empty::<Bytes>::new())
             .unwrap()
     }
 
-    fn xff_values(req: &Request<()>) -> Vec<String> {
+    fn xff_values(req: &Request<Empty<Bytes>>) -> Vec<String> {
         req.headers()
             .get_all("X-Forwarded-For")
             .iter()
@@ -1980,7 +2321,7 @@ mod tests {
             .uri("/test")
             .header("X-Forwarded-For", "9.9.9.9")
             .header("X-Forwarded-For", "10.0.0.1, 203.0.113.9")
-            .body(())
+            .body(Empty::<Bytes>::new())
             .unwrap();
         let addr: SocketAddr = "203.0.113.9:5000".parse().unwrap();
         let req = prepare_request(
@@ -2075,7 +2416,7 @@ mod tests {
             .method("GET")
             .uri("/test")
             .header("X-Real-IP", "9.9.9.9") // attacker-supplied
-            .body(())
+            .body(Empty::<Bytes>::new())
             .unwrap();
         let addr: SocketAddr = "1.2.3.4:5000".parse().unwrap();
         let req = prepare_request(

@@ -409,7 +409,8 @@ pub struct Metrics {
     /// Stale entries served because the origin failed while revalidating (stale-if-error).
     pub cache_stale_if_error: ShardedCounter,
     /// Responses not stored because they exceeded the profile's `max_object_mb`
-    /// (declared up front, or discovered while streaming).
+    /// (declared up front, or discovered while streaming), or carried more origin headers
+    /// than an entry keeps (`cache::MAX_STORED_HEADER_BYTES`).
     pub cache_too_large: ShardedCounter,
     /// Cache fills given up because the upstream sent no body for `request_timeout_ms`: the
     /// response was not stored and the requests waiting on the fill fetched for themselves.
@@ -539,6 +540,14 @@ pub struct Metrics {
     /// The most control frames any one HTTP/2 connection sent in one second since start:
     /// what to look at before choosing `h2_control_frames_per_sec`.
     pub h2_control_frames_peak: AtomicU64,
+    /// HTTP/2 and HTTP/3 streams reset, and HTTP/1.1 connections closed, because their response
+    /// waited `send_stall_secs` for a client that took nothing of it.
+    pub streams_stalled: AtomicU64,
+    /// Static `GET`s that found their client address's share of the static-response budget,
+    /// or the budget, spent, and waited for it (`static_budget`).
+    pub static_budget_waited: AtomicU64,
+    /// ... of which were answered `503` because none came free within the wait.
+    pub static_budget_refused: AtomicU64,
     /// Total bytes received on the gossip socket (decoded or not).
     pub mesh_gossip_bytes_in: AtomicU64,
     /// Errors reading the gossip socket (the receiver backs off between them).
@@ -675,6 +684,9 @@ impl Metrics {
             h2_flood_closed_control: AtomicU64::new(0),
             h2_flood_closed_window_update: AtomicU64::new(0),
             h2_control_frames_peak: AtomicU64::new(0),
+            streams_stalled: AtomicU64::new(0),
+            static_budget_waited: AtomicU64::new(0),
+            static_budget_refused: AtomicU64::new(0),
             mesh_gossip_bytes_in: AtomicU64::new(0),
             mesh_recv_errors: AtomicU64::new(0),
             mesh_gossip_bytes_out: AtomicU64::new(0),
@@ -1081,7 +1093,7 @@ impl Metrics {
             ),
             (
                 "zion_cache_too_large",
-                "Responses not stored because they exceeded the cache profile's max_object_mb.",
+                "Responses not stored because they exceeded the cache profile's max_object_mb, or carried more origin headers than a cache entry keeps (32 KiB); 304 updates over that bound count too.",
                 &self.cache_too_large,
             ),
             (
@@ -1577,6 +1589,36 @@ impl Metrics {
                 .as_bytes(),
         );
         out.extend_from_slice(
+            b"\n# HELP zion_streams_stalled_total HTTP/2 and HTTP/3 streams reset, and HTTP/1.1 connections closed, because their response waited send_stall_secs for a client that took nothing of it.\n\
+                                # TYPE zion_streams_stalled_total counter\n\
+                                zion_streams_stalled_total ",
+        );
+        out.extend_from_slice(
+            itoa_buf
+                .format(self.streams_stalled.load(Relaxed))
+                .as_bytes(),
+        );
+        out.extend_from_slice(
+            b"\n# HELP zion_static_budget_waited_total Static GETs that waited for their client address's share of the static-response budget, or for the budget.\n\
+                                # TYPE zion_static_budget_waited_total counter\n\
+                                zion_static_budget_waited_total ",
+        );
+        out.extend_from_slice(
+            itoa_buf
+                .format(self.static_budget_waited.load(Relaxed))
+                .as_bytes(),
+        );
+        out.extend_from_slice(
+            b"\n# HELP zion_static_budget_refused_total Static GETs answered 503 because their share of the static-response budget did not come free in time.\n\
+                                # TYPE zion_static_budget_refused_total counter\n\
+                                zion_static_budget_refused_total ",
+        );
+        out.extend_from_slice(
+            itoa_buf
+                .format(self.static_budget_refused.load(Relaxed))
+                .as_bytes(),
+        );
+        out.extend_from_slice(
             b"\n# HELP zion_mesh_score_lookups_total Dispatcher hits that found a mesh score for the client IP.\n\
                                 # TYPE zion_mesh_score_lookups_total counter\n\
                                 zion_mesh_score_lookups_total ",
@@ -1750,6 +1792,12 @@ impl Metrics {
         // tracing internals.
         crate::observability::render_counters(&mut out);
         crate::crl::render(&mut out);
+        crate::tls::render_kx_groups(&mut out);
+        {
+            let mut chains = String::new();
+            crate::tls_p256::render(&mut chains, &escape_label);
+            out.extend_from_slice(chains.as_bytes());
+        }
         {
             let mut bulkheads = String::new();
             crate::bulkhead::render(&mut bulkheads, &escape_label);
@@ -2437,7 +2485,7 @@ mod tests {
     fn the_snapshot_never_shows_upstream_credentials() {
         let rows = [
             UpstreamRow {
-                url: "http://deploy:s3cr3t-pass@backend.internal:8080",
+                url: "http://deploy:s3cr3t-pass@backend.internal:8080", // l0git: ignore creds_in_url reason: fixture for the test that the snapshot never shows upstream credentials
                 healthy: true,
                 latency_us: 120,
             },

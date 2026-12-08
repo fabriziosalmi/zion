@@ -2,7 +2,7 @@
 
 Zion is a single async Rust binary built on Tokio, Hyper, and rustls.
 <!-- zion-stats:modules-lines (kept in sync by scripts/update-readme-stats.sh) -->
-86 modules, ~87,000 lines of Rust.
+91 modules, ~99,700 lines of Rust.
 
 ## Module map
 
@@ -13,8 +13,8 @@ src/
 ├── accept.rs      # Accept loops, the per-connection HTTPS service (mTLS/JA4 identity headers, health fast path) and the :80 handler
 ├── state.rs       # AppState, ResolvedAppConfig (ArcSwap snapshot) and the per-source limiters shared by every handler
 ├── http_util.rs   # Request-ID generation and the small response builders (empty/text/405/401, security headers)
-├── dispatch.rs    # Request pipeline: routing (LRU + radix), WAF gates, cache, CORS, metrics; thread-local route LRU lives here
-├── dispatch/      # The pipeline's stages as modules: `gates` (pre-routing, CORS, auth), `route` (route lookup, upstream choice), `waf_gate` (URI, headers, body), `cached` (cached routes: lookup, singleflight, revalidation, store), `telemetry` (trace context, access log)
+├── dispatch.rs    # Request pipeline: routing (LRU + radix), WAF gates, cache, CORS, metrics
+├── dispatch/      # The pipeline's stages as modules: `gates` (pre-routing, CORS, auth), `route` (route lookup, upstream choice), `route_cache` (the per-thread route LRU; a hit compares the full `(host, path)`), `waf_gate` (URI, headers, body), `cached` (cached routes: lookup, singleflight, revalidation, store), `telemetry` (trace context, access log)
 ├── config.rs      # TOML schema (serde types), parsing and validation
 ├── routing.rs     # Resolves the parsed routes into ResolvedRoute + the host-aware radix HostRouter
 ├── tls.rs         # TLS config, SNI resolution, session tickets, 0-RTT, hot-reload, predictive prewarming
@@ -55,6 +55,9 @@ src/
 ├── tui.rs         # `zion top` live dashboard (feature: --features tui)
 ├── handshake_rate.rs # Per-IP new-TLS-handshake rate limit (token bucket; IPv6 keyed per /64), enforced at accept
 ├── h2_guard.rs    # Per-connection bound on HTTP/2 control frames, and the client-preface check when ALPN chose h2
+├── h2_stream.rs   # HTTP/2 and HTTP/3 responses a client does not read: the send deadline per stream, the static-file slots per connection, bodies in 64 KiB pieces
+├── send_deadline.rs # Runs an HTTP/1.1 connection or an HTTP/2 stream under that deadline, polling it only when it was woken
+├── static_budget.rs # What static responses may hold at once: per connection, per client address and for the whole process
 ├── linger.rs      # Lingering close for HTTP/1.1: a client still sending a body when zion answers gets the answer
 ├── upstream_body.rs # The request body as sent upstream: the route's `max_body_mb` and the no-progress deadline
 ├── header_policy.rs # Request headers and cookies a route strips or refuses (`strip_headers`, `deny_headers`, `deny_cookies`)
@@ -64,6 +67,7 @@ src/
 ├── compress.rs    # Opt-in gzip/brotli response compression (ADR-0025; the codecs need `--features compress`)
 ├── pem.rs         # PEM files read through `rustls::pki_types`
 ├── crl.rs         # When a certificate revocation list says it will be replaced (`nextUpdate`)
+├── tls_p256.rs    # Whether a served certificate chain has a P-256 CA certificate (Chrome's rule from 2027-03-15)
 ├── ktls.rs        # kTLS post-handshake offload (Linux, feature: --features ktls)
 ├── tls_fp.rs      # JA4 TLS client fingerprinting, allowlist and User-Agent check (feature: --features tls-fingerprint)
 ├── waf_ml.rs      # ML-augmented WAF scoring (feature: --features ml-waf)
@@ -98,6 +102,7 @@ Client
        ▼
   ┌─ Health Probe Fast-Path ───────────────────────────┐
   │  /healthz, /readyz → 200 OK (~1us, bypasses below) │
+  │  (a target with userinfo goes on to gate 4)        │
   └────────────────────────────────────────────────────┘
        │
        ▼
@@ -105,12 +110,15 @@ Client
   │  1. Scrub client-supplied identity headers             │
   │  2. Scrub client routing/host override headers         │
   │  3. URI length check (path+query >8192 bytes → 414)   │
-  │  4. Path normalisation (RFC 3986 §6.2.2)               │
-  │  5. Method whitelist (7 methods, else 405)             │
-  │  6. 0-RTT replay protection (non-idempotent → 425)    │
-  │  7. Loop detection (Via, → 508)                        │
-  │  8. Per-IP rate limiter (packed atomic, lock-free)     │
-  │  9. Feature-gated: sovereign class, TLS fingerprint,   │
+  │  4. Target with userinfo (user@host, → 400)            │
+  │  5. Path normalisation (RFC 3986 §6.2.2)               │
+  │  6. Method whitelist (7 methods, else 405)             │
+  │  7. One authority per request (target vs Host,         │
+  │     invalid host or port → 400)                        │
+  │  8. 0-RTT replay protection (non-idempotent → 425)     │
+  │  9. Loop detection (Via, → 508)                        │
+  │ 10. Per-IP rate limiter (packed atomic, lock-free)     │
+  │ 11. Feature-gated: sovereign class, TLS fingerprint,   │
   │     mesh score                                         │
   │  then: built-in endpoints (/metrics → internal IPs),   │
   │        CORS pre-flight (OPTIONS → 204)                 │
@@ -197,7 +205,7 @@ Client
 | `DashMap` for cache + rate limiter | Sharded concurrent map, avoids single-mutex bottleneck |
 | `FnvHashSet` for CORS origins | O(1) origin lookup vs O(n) linear scan |
 | Thread-local L1 with O(1) LRU | Index-based doubly-linked list, zero contention on cache hits |
-| Same primitive for the route LRU | Per-worker thread-local cache (cap 256). Replaces a previous "first 256 then no more inserts" map that could be locked out by a flood of distinct paths. |
+| Same primitive for the route LRU | Per-worker thread-local cache (cap 256). Replaces a previous "first 256 then no more inserts" map that could be locked out by a flood of distinct paths. The FNV hash only picks the slot: each entry keeps the `(host, path)` it was resolved for (up to 512 bytes; a longer one is not cached) and a hit compares it in full, so a crafted hash collision is a miss, never another route's policy. |
 | Generation counter for L1/L2 coherence | Stale L1 entries detected via atomic compare, no broadcast needed |
 | Singleflight via `tokio::sync::watch` | `Receiver::wait_for` inspects the current value at first poll, so a waiter that subscribes *after* the fetcher has already published completion still observes it — race that the previous `Notify`-based implementation could lose, leaving a waiter hung until the client timed out |
 | SHA-256 leaf fingerprint for mTLS forward header | Replaces a 64-bit XOR-fold (which produced massive collision classes) emitted as `X-Client-Cert-DN`. Header renamed to `X-Client-Cert-Fingerprint` and prefixed `sha256:`; ACL via fingerprint is now safe. |
@@ -229,7 +237,7 @@ Zion uses Tokio's multi-threaded runtime. Worker count is set to available CPU c
 | FIPS 140-3 | `--features fips` | aws-lc-rs FIPS-validated backend |
 | Sovereign geo | `--features geo-ita` / `geo-eu` | Baked-in IT/EU ASN+CIDR classification |
 | AIMP mesh *(experimental)* | `--features sovereign-aimp` | Ed25519-signed fleet gossip of WAF/reputation |
-| kTLS offload *(experimental)* | `--features ktls` | In-kernel TLS after handshake; wired, not yet exercised e2e in CI |
+| kTLS offload *(experimental)* | `--features ktls` | In-kernel TLS after handshake; wired, not yet exercised e2e in CI. A kernel without kTLS: one boot warning, HTTPS on userspace TLS |
 | ML-augmented WAF *(experimental)* | `--features ml-waf` | ONNX scorer on the WAF hot path; ships no bundled model |
 
 The release bundle is `--features dist` (= `acme` + `init` + `auth`). The full flag list

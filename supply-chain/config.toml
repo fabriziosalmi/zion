@@ -146,6 +146,10 @@ criteria = "safe-to-deploy"
 version = "9.1.1"
 criteria = "safe-to-deploy"
 
+[[exemptions.brotli]]
+version = "9.1.5"
+criteria = "safe-to-deploy"
+
 [[exemptions.brotli-decompressor]]
 version = "4.0.3"
 criteria = "safe-to-deploy"
@@ -164,6 +168,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.bytes]]
 version = "1.12.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.bytes]]
+version = "1.12.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.castaway]]
@@ -574,8 +582,16 @@ criteria = "safe-to-deploy"
 version = "0.8.5"
 criteria = "safe-to-deploy"
 
+[[exemptions.instant-acme]]
+version = "0.8.6"
+criteria = "safe-to-deploy"
+
 [[exemptions.io-uring]]
 version = "0.7.16"
+criteria = "safe-to-deploy"
+
+[[exemptions.io-uring]]
+version = "0.7.17"
 criteria = "safe-to-deploy"
 
 [[exemptions.ipnet]]
@@ -919,7 +935,7 @@ version = "1.1.11"
 criteria = "safe-to-deploy"
 
 [[exemptions.pin-project-lite]]
-version = "0.2.17"
+version = "0.2.19"
 criteria = "safe-to-deploy"
 
 [[exemptions.pkcs8]]
@@ -1126,6 +1142,10 @@ criteria = "safe-to-deploy"
 version = "0.23.45"
 criteria = "safe-to-deploy"
 
+[[exemptions.rustls]]
+version = "0.23.48"
+criteria = "safe-to-deploy"
+
 [[exemptions.rustls-native-certs]]
 version = "0.8.3"
 criteria = "safe-to-deploy"
@@ -1152,6 +1172,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.rustls-webpki]]
 version = "0.103.16"
+criteria = "safe-to-deploy"
+
+[[exemptions.rustls-webpki]]
+version = "0.103.17"
 criteria = "safe-to-deploy"
 
 [[exemptions.ryu]]
@@ -1207,7 +1231,7 @@ version = "1.0.151"
 criteria = "safe-to-deploy"
 
 [[exemptions.serde_json]]
-version = "1.0.154"
+version = "1.0.157"
 criteria = "safe-to-deploy"
 
 [[exemptions.serde_repr]]
@@ -1220,6 +1244,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.sha2]]
 version = "0.11.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.sha2]]
+version = "0.11.3"
 criteria = "safe-to-deploy"
 
 [[exemptions.signal-hook]]
@@ -1259,7 +1287,7 @@ version = "0.4.12"
 criteria = "safe-to-deploy"
 
 [[exemptions.snow]]
-version = "0.9.6"
+version = "0.9.7"
 criteria = "safe-to-deploy"
 
 [[exemptions.socket2]]
@@ -1446,12 +1474,20 @@ criteria = "safe-to-deploy"
 version = "0.22.5"
 criteria = "safe-to-deploy"
 
+[[exemptions.tract-core]]
+version = "0.22.6"
+criteria = "safe-to-deploy"
+
 [[exemptions.tract-data]]
 version = "0.22.4"
 criteria = "safe-to-deploy"
 
 [[exemptions.tract-data]]
 version = "0.22.5"
+criteria = "safe-to-deploy"
+
+[[exemptions.tract-data]]
+version = "0.22.6"
 criteria = "safe-to-deploy"
 
 [[exemptions.tract-hir]]
@@ -1462,12 +1498,20 @@ criteria = "safe-to-deploy"
 version = "0.22.5"
 criteria = "safe-to-deploy"
 
+[[exemptions.tract-hir]]
+version = "0.22.6"
+criteria = "safe-to-deploy"
+
 [[exemptions.tract-linalg]]
 version = "0.22.4"
 criteria = "safe-to-deploy"
 
 [[exemptions.tract-linalg]]
 version = "0.22.5"
+criteria = "safe-to-deploy"
+
+[[exemptions.tract-linalg]]
+version = "0.22.6"
 criteria = "safe-to-deploy"
 
 [[exemptions.tract-nnef]]
@@ -1478,6 +1522,10 @@ criteria = "safe-to-deploy"
 version = "0.22.5"
 criteria = "safe-to-deploy"
 
+[[exemptions.tract-nnef]]
+version = "0.22.6"
+criteria = "safe-to-deploy"
+
 [[exemptions.tract-onnx]]
 version = "0.22.4"
 criteria = "safe-to-deploy"
@@ -1486,12 +1534,20 @@ criteria = "safe-to-deploy"
 version = "0.22.5"
 criteria = "safe-to-deploy"
 
+[[exemptions.tract-onnx]]
+version = "0.22.6"
+criteria = "safe-to-deploy"
+
 [[exemptions.tract-onnx-opl]]
 version = "0.22.4"
 criteria = "safe-to-deploy"
 
 [[exemptions.tract-onnx-opl]]
 version = "0.22.5"
+criteria = "safe-to-deploy"
+
+[[exemptions.tract-onnx-opl]]
+version = "0.22.6"
 criteria = "safe-to-deploy"
 
 [[exemptions.transpose]]

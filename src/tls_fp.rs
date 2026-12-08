@@ -2403,4 +2403,109 @@ mod tests {
         let parsed: FingerprintConfig = toml::from_str("mode = \"shadow\"").unwrap();
         assert_eq!(parsed.ban_ttl_secs, 600);
     }
+
+    /// A ClientHello as rustls writes it with the aws-lc-rs default groups: one record whose
+    /// key share carries X25519MLKEM768 (group 0x11ec: a 1184-byte ML-KEM-768 key and a 32-byte
+    /// X25519 key, 1216 bytes).
+    fn post_quantum_client_hello() -> Vec<u8> {
+        let config = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+            rustls::crypto::aws_lc_rs::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_root_certificates(rustls::RootCertStore::empty())
+        .with_no_client_auth();
+        let mut conn = rustls::ClientConnection::new(
+            std::sync::Arc::new(config),
+            "zion.test".try_into().unwrap(),
+        )
+        .unwrap();
+        let mut hello = Vec::new();
+        conn.write_tls(&mut hello).unwrap();
+        hello
+    }
+
+    /// The gate's peek over a real socket, with a post-quantum ClientHello that the client
+    /// sends in two writes with a pause between them (what a ClientHello larger than one TCP
+    /// segment looks like to the server): the peek waits for the rest of the record and returns
+    /// all of it, the JA4 is the whole ClientHello's, and nothing is consumed.
+    #[tokio::test]
+    async fn a_post_quantum_client_hello_split_across_two_writes_is_peeked_whole() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        const PAUSE: std::time::Duration = std::time::Duration::from_millis(300);
+
+        let hello = post_quantum_client_hello();
+        assert_eq!(hello[0], 0x16, "a handshake record");
+        assert_eq!(
+            hello.len(),
+            5 + usize::from(u16::from_be_bytes([hello[3], hello[4]])),
+            "rustls wrote exactly one record"
+        );
+        assert!(
+            hello.windows(4).any(|w| w == [0x11, 0xec, 0x04, 0xc0]),
+            "an X25519MLKEM768 key share of 1184 + 32 bytes"
+        );
+        // Split inside the key share: the first write is a partial record.
+        let split = 600;
+        assert!(hello.len() > split + 600, "{} bytes", hello.len());
+        let (first, rest) = (hello[..split].to_vec(), hello[split..].to_vec());
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (peeking_tx, peeking_rx) = tokio::sync::oneshot::channel::<()>();
+        let client = tokio::spawn(async move {
+            let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+            s.set_nodelay(true).unwrap();
+            s.write_all(&first).await.unwrap();
+            peeking_rx.await.unwrap();
+            tokio::time::sleep(PAUSE).await;
+            s.write_all(&rest).await.unwrap();
+            s // kept open until the server is done
+        });
+        let (server, _) = listener.accept().await.unwrap();
+        // Only the first write is in the receive buffer when the gate starts to peek.
+        let mut probe = [0u8; PEEK_CAP];
+        loop {
+            let n = server.peek(&mut probe).await.unwrap();
+            if n >= split {
+                assert_eq!(n, split, "the second write has not been sent yet");
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+        peeking_tx.send(()).unwrap();
+
+        let started = std::time::Instant::now();
+        let mut buf = [0u8; PEEK_CAP];
+        let peeked = peek_client_hello(&server, &mut buf).await;
+        let waited = started.elapsed();
+        assert_eq!(
+            peeked,
+            Some(hello.len()),
+            "the whole record, not the {split} bytes of the first write"
+        );
+        assert!(
+            waited >= PAUSE - std::time::Duration::from_millis(50),
+            "it waited for the second write: {waited:?}"
+        );
+        assert!(waited < PEEK_BUDGET, "within the budget: {waited:?}");
+        eprintln!(
+            "peeked {} of {} bytes after {waited:?} (first write {split} bytes)",
+            peeked.unwrap_or(0),
+            hello.len()
+        );
+        assert_eq!(&buf[..hello.len()], &hello[..]);
+        let whole = ja4_from_tls_record(&hello).expect("the ClientHello fingerprints");
+        assert_eq!(
+            ja4_from_tls_record(&buf[..hello.len()]).expect("the peek fingerprints"),
+            whole
+        );
+
+        // MSG_PEEK consumed nothing: rustls reads the same bytes.
+        let mut server = server;
+        let mut read = vec![0u8; hello.len()];
+        server.read_exact(&mut read).await.unwrap();
+        assert_eq!(read, hello);
+        drop(client.await.unwrap());
+    }
 }

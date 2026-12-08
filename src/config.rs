@@ -526,6 +526,19 @@ pub struct ServerConfig {
     /// to new connections.
     #[serde(default)]
     pub h2_control_frames_per_sec: u32,
+    /// Seconds a response may wait for a client that takes nothing of it (an HTTP/2 or HTTP/3
+    /// client that does not open its flow-control window, an HTTP/1.1 client that does not
+    /// read its socket) to take the next piece of it, before that one stream is reset
+    /// (`RST_STREAM(CANCEL)`, `H3_REQUEST_CANCELLED`), or on HTTP/1.1 the connection closed, and
+    /// what it holds (an open file, an upstream connection, buffered bytes) is freed. Default
+    /// 300; `0` = no deadline. A body is
+    /// handed over in pieces of at most 64 KiB, whatever the size of its chunks, and the time
+    /// counts from the last piece the client took, so a slow reader is not cut: one that takes
+    /// nothing at all for this long is. The keep-alive `PING` does not cover this case: a
+    /// client that answers it can still hold the window closed for the hour a connection may
+    /// last. Read at accept, so a reload applies it to new connections.
+    #[serde(default = "default_send_stall_secs")]
+    pub send_stall_secs: u64,
     /// The most client connections held open at once, on both listeners together; the
     /// next one is refused at accept and counted in
     /// `zion_connections_rejected_global_total`. Unset (the default), it is derived from
@@ -624,6 +637,10 @@ fn default_tcp_user_timeout_secs() -> u64 {
 
 fn default_tcp_keepalive_secs() -> u64 {
     crate::net::DEFAULT_TCP_KEEPALIVE_SECS
+}
+
+fn default_send_stall_secs() -> u64 {
+    crate::h2_stream::DEFAULT_SEND_STALL_SECS
 }
 
 fn default_dns_stale_secs() -> u64 {
@@ -3514,8 +3531,8 @@ mod tests {
             semantic_errors(&c).join("\n")
         };
         for up in [
-            "url = \"ftp://deploy:s3cr3t@files.internal\"",
-            "url = \"http://deploy:s3cr3t@backend.internal\"\ntls = true",
+            "url = \"ftp://deploy:s3cr3t@files.internal\"", // l0git: ignore creds_in_url reason: the test asserts this upstream URL is refused
+            "url = \"http://deploy:s3cr3t@backend.internal\"\ntls = true", // l0git: ignore creds_in_url reason: the test asserts this upstream URL is refused
         ] {
             let e = errs(up);
             assert!(!e.is_empty(), "{up} is refused");
@@ -3654,7 +3671,13 @@ mod tests {
         assert!(c.upstream["u"].preserve_host);
         assert!(toml::from_str::<ZionConfig>(&cfg("preserve_host = \"yes\"")).is_err());
         assert_eq!(d.upstream["u"].health_host, None);
-        for good in ["app.example", "app.example:8443", "10.0.0.5"] {
+        for good in [
+            "app.example",
+            "app.example:8443",
+            "10.0.0.5",
+            "[::1]",
+            "[2001:db8::10]:8443",
+        ] {
             let c = cfg(&format!("health_host = \"{good}\""));
             assert!(
                 !validate_str(&c, "t")
@@ -3670,6 +3693,12 @@ mod tests {
             "app example",
             "app.example/x",
             "http://app.example",
+            // not `host[:port]`: the same parser as a request's authority
+            "app.example:x",
+            "app.example:99999",
+            "::1",
+            "fe80::1",
+            "app.example,x",
         ] {
             let e = validate_str(&cfg(&format!("health_host = \"{bad}\"")), "t")
                 .err()
@@ -3805,6 +3834,21 @@ mod tests {
             );
         }
         assert!(toml::from_str::<ZionConfig>(&cfg("h2_control_frames_per_sec = -1")).is_err());
+    }
+
+    #[test]
+    fn send_stall_secs_defaults_to_five_minutes_and_zero_turns_it_off() {
+        let secs = |extra: &str| -> u64 {
+            toml::from_str::<ZionConfig>(&format!(
+                "[server]\nlisten_http=\"0.0.0.0:80\"\nlisten_https=\"0.0.0.0:443\"\n{extra}\n[tls]\ncert_path=\"/c\"\nkey_path=\"/k\"\n[upstream.u]\nurl=\"http://a:1\"\n[[route]]\npath=\"/{{*r}}\"\nupstream=\"u\"\n"
+            ))
+            .unwrap()
+            .server
+            .send_stall_secs
+        };
+        assert_eq!(secs(""), 300, "on by default");
+        assert_eq!(secs("send_stall_secs = 0"), 0);
+        assert_eq!(secs("send_stall_secs = 30"), 30);
     }
 
     #[test]
@@ -4513,6 +4557,14 @@ mtls_fingerprint = false
             "api.example.com/x",
             "user@api.example.com",
             "",
+            // not `host[:port]`, or an empty port: no request is routed by that text
+            "api.example.com:",
+            "api.example.com:x",
+            "::1",
+            // a byte no host name has
+            "api.example.com,x",
+            "api_example;com",
+            "[api.example.com]",
         ] {
             assert!(
                 validate_host_entry("r", bad).is_some(),
@@ -4531,6 +4583,7 @@ mtls_fingerprint = false
         for bad in [
             "*.",
             "*.example.com:8443",
+            "*.example.com,x",
             "api.*.example.com",
             "www.example.*",
             "*",

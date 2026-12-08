@@ -14,6 +14,7 @@
 //! `clippy::duplicated_attributes`.
 
 use bytes::Bytes;
+use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -183,6 +184,11 @@ pub fn spawn_quic_listener(
                 // also outlives them when the client closes first.
                 let mut drain_rx = crate::drain::subscribe();
                 let mut requests = tokio::task::JoinSet::new();
+                // What the connection's requests share, as on HTTP/2: the static-response
+                // slots and the send deadline (`h2_stream`). Without them each of its 256
+                // streams could hold an open file, or an upstream connection, for as long as
+                // its client withheld flow-control credit and kept the connection alive.
+                let streams = crate::h2_stream::Conn::new(state.cfg().send_stall_secs);
                 loop {
                     let accepted = tokio::select! {
                         a = h3_conn.accept() => a,
@@ -197,7 +203,8 @@ pub fn spawn_quic_listener(
                         Ok(Some(resolver)) => {
                             let state = state.clone();
                             let client_fp = client_fp.clone();
-                            requests.spawn(async move {
+                            let streams = streams.clone();
+                            requests.spawn(crate::h2_stream::scope(streams, async move {
                                 match resolver.resolve_request().await {
                                     Ok((req, stream)) => {
                                         if let Err(e) = handle_h3_request(
@@ -216,7 +223,7 @@ pub fn spawn_quic_listener(
                                         eprintln!("  h3 resolve error: {e}");
                                     }
                                 }
-                            });
+                            }));
                         }
                         Ok(None) => break,
                         Err(e) => {
@@ -241,13 +248,9 @@ pub fn spawn_quic_listener(
 
 /// Send an H3 error response.
 ///
-/// Reserved for the QUIC error path; not currently called by the
-/// `quic.rs` request loop, which lets hyper translate WAF/router denials
-/// into HTTP responses on the H3 stream like any other status. Kept as a
-/// documented helper because reaching for it again is the natural fix
-/// the next time the H3 path needs to short-circuit before constructing
-/// a `Response`.
-#[allow(dead_code)]
+/// For a request refused before it is bridged into the pipeline (a `Content-Length` that is
+/// not one valid length); the pipeline's own denials (WAF, router) come back as a `Response`
+/// and are sent like any other status.
 async fn h3_error_response<S>(
     stream: &mut h3::server::RequestStream<S, Bytes>,
     status: hyper::StatusCode,
@@ -282,6 +285,64 @@ pub(crate) fn bridge_request(
     hyper::Request::from_parts(parts, body)
 }
 
+/// An HTTP/3 request body whose DATA frames do not add up to the `Content-Length` its headers
+/// declared: RFC 9114 §4.1.2 makes the request malformed, and an intermediary must not forward
+/// it. h3 does not check the length, so the bridge does.
+#[derive(Debug)]
+struct BodyLengthMismatch {
+    declared: u64,
+    /// What had arrived when the mismatch was seen: all of it at the end of the stream, or the
+    /// first count past `declared`.
+    received: u64,
+}
+
+impl std::fmt::Display for BodyLengthMismatch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.received > self.declared {
+            write!(
+                f,
+                "request body longer than its Content-Length of {} bytes ({} or more arrived)",
+                self.declared, self.received
+            )
+        } else {
+            write!(
+                f,
+                "request body ended at {} of the {} bytes its Content-Length declared",
+                self.received, self.declared
+            )
+        }
+    }
+}
+
+impl std::error::Error for BodyLengthMismatch {}
+
+/// How many times in a row h3 has to answer `recv_data` with `Ok(None)` before the bridge
+/// takes a request body as ended. h3 0.0.8 answers `Ok(None)` at a zero-length DATA frame as
+/// it does at the end of the stream (hyperium/h3#372), and DATA may follow such a frame: RFC
+/// 9114 does not forbid one. Asked again, h3 reads on to the next frame, while at the end of
+/// the stream it answers `Ok(None)` again at once. So a run of up to 15 empty DATA frames is
+/// read through, and a 16th in a row still ends the body there.
+const H3_BODY_END_ANSWERS: usize = 16;
+
+/// The next DATA of a request body, `None` once h3 has answered [`H3_BODY_END_ANSWERS`] times
+/// in a row that the body ended. A trailer section is also answered `Ok(None)`, and what
+/// follows one is read on as more of the body.
+async fn recv_body_data<R>(
+    stream: &mut h3::server::RequestStream<R, Bytes>,
+) -> Result<Option<Bytes>, h3::error::StreamError>
+where
+    R: h3::quic::RecvStream,
+{
+    use bytes::Buf;
+    for _ in 0..H3_BODY_END_ANSWERS {
+        if let Some(mut buf) = stream.recv_data().await? {
+            let n = buf.remaining();
+            return Ok(Some(buf.copy_to_bytes(n)));
+        }
+    }
+    Ok(None)
+}
+
 /// Log an HTTP/3 request that failed inside zion, a few lines every ten seconds at most
 /// (a peer can make this happen as often as it likes). Without it the only trace is a
 /// `500` in the metrics.
@@ -310,7 +371,7 @@ fn log_h3_failure(remote: &SocketAddr, method: &str, path: &str, what: &str) {
 ///  10. Metrics recording
 async fn handle_h3_request<S>(
     req: hyper::Request<()>,
-    stream: h3::server::RequestStream<S, Bytes>,
+    mut stream: h3::server::RequestStream<S, Bytes>,
     state: Arc<crate::state::AppState>,
     remote_addr: SocketAddr,
     client_fp: Option<Arc<str>>,
@@ -319,6 +380,53 @@ where
     S: h3::quic::BidiStream<Bytes>,
     <S as h3::quic::BidiStream<Bytes>>::RecvStream: Send + 'static,
 {
+    // RFC 9114 §4.1.2: a request whose `Content-Length` is not one valid length is malformed,
+    // and h3 does not look at the header. Forwarded as it was, its lines reached the upstream
+    // whatever the body turned out to be.
+    let Ok(declared) = crate::http_util::content_length(req.headers()) else {
+        log_h3_failure(
+            &remote_addr,
+            req.method().as_str(),
+            req.uri().path(),
+            "request refused: its Content-Length is not one valid length",
+        );
+        crate::metrics::METRICS.record_status(400);
+        return h3_error_response(&mut stream, hyper::StatusCode::BAD_REQUEST).await;
+    };
+
+    // A body declared empty must end empty, and the upstream request sends no body for it:
+    // hyper never reads a body whose `Content-Length` is 0, so DATA after such headers was
+    // dropped unseen and the request answered as if it were whole. Its end is waited for here,
+    // before the request goes on (a client that sends no body ends the stream with its HEADERS),
+    // past any zero-length DATA frame, as [`recv_body_data`] reads it.
+    if declared == Some(0) {
+        let refused = match tokio::time::timeout(
+            crate::dispatch::BODY_FRAME_IDLE_TIMEOUT,
+            recv_body_data(&mut stream),
+        )
+        .await
+        {
+            Ok(Ok(None)) => None,
+            Ok(Ok(Some(_))) => Some((
+                hyper::StatusCode::BAD_REQUEST,
+                "request refused: DATA after a Content-Length of 0".to_string(),
+            )),
+            Ok(Err(e)) => Some((
+                hyper::StatusCode::BAD_REQUEST,
+                format!("request body stream broke: {e}"),
+            )),
+            Err(_elapsed) => Some((
+                hyper::StatusCode::REQUEST_TIMEOUT,
+                "request refused: no end to a body declared empty".to_string(),
+            )),
+        };
+        if let Some((status, why)) = refused {
+            log_h3_failure(&remote_addr, req.method().as_str(), req.uri().path(), &why);
+            crate::metrics::METRICS.record_status(status.as_u16());
+            return h3_error_response(&mut stream, status).await;
+        }
+    }
+
     // Bridge HTTP/3 QUIC connection directly into the universal pipeline
     let (mut send_stream, mut recv_stream) = stream.split();
     let (tx, rx) = tokio::sync::mpsc::channel::<
@@ -330,13 +438,41 @@ where
     let method = req.method().to_string();
     let path = req.uri().path().to_string();
 
-    // Spawn task to sequentially copy HTTP/3 request payload chunks into the Request stream body
+    // Spawn task to sequentially copy HTTP/3 request payload chunks into the Request stream body.
+    // A declared `Content-Length` holds the body to it, as h2 holds an HTTP/2 one: the body ends
+    // with a `BodyLengthMismatch` at a FIN short of the length, or instead of the DATA that
+    // would go past it, so whatever reads it (the WAF, a buffer, the upstream request) sees a
+    // broken body and never a whole one of another length.
+    //
+    // The DATA that brings the body to its declared length is held back until the stream says
+    // whether more follows. Handed on at once, it let the upstream request write its last
+    // declared byte, and hyper reads no further than that: DATA past the length, arriving
+    // after it, went unseen, and the declared bytes went upstream as the whole body.
+    //
+    // The receive half is never asked to stop here: h3-quinn panics on `stop_sending` while a
+    // read of the stream is in flight (it unwraps the stream the read holds). It is dropped
+    // when this task ends instead, and quinn then sends STOP_SENDING for the bytes not read.
+    //
+    // The body ends where [`recv_body_data`] says so, not at h3's first `Ok(None)`: that comes
+    // at a zero-length DATA frame too, and ending there handed on the bytes before it as the
+    // whole body, with or without a `Content-Length`.
     let body_log = (remote_addr, method.clone(), path.clone());
     tokio::spawn(async move {
+        let mut received: u64 = 0;
+        let mut last: Option<Bytes> = None;
         loop {
-            let mut buf = match recv_stream.recv_data().await {
-                Ok(Some(buf)) => buf,
-                Ok(None) => break,
+            let bytes = match recv_body_data(&mut recv_stream).await {
+                Ok(Some(bytes)) => bytes,
+                Ok(None) => {
+                    if let Some(declared) = declared.filter(|&d| d != received) {
+                        let e = BodyLengthMismatch { declared, received };
+                        log_h3_failure(&body_log.0, &body_log.1, &body_log.2, &e.to_string());
+                        let _ = tx.send(Err(Box::new(e))).await;
+                    } else if let Some(last) = last.take() {
+                        let _ = tx.send(Ok(hyper::body::Frame::data(last))).await;
+                    }
+                    break;
+                }
                 // The stream broke: the body ends with the error, so whatever reads it (the
                 // WAF, a buffer, the upstream request) sees a broken body. Ending it cleanly
                 // would hand on what had arrived as the whole body.
@@ -351,9 +487,20 @@ where
                     break;
                 }
             };
-            use bytes::Buf;
-            let rem = buf.remaining();
-            let bytes = bytes::Buf::copy_to_bytes(&mut buf, rem);
+            if bytes.is_empty() {
+                continue;
+            }
+            received = received.saturating_add(bytes.len() as u64);
+            if let Some(declared) = declared.filter(|&d| received > d) {
+                let e = BodyLengthMismatch { declared, received };
+                log_h3_failure(&body_log.0, &body_log.1, &body_log.2, &e.to_string());
+                let _ = tx.send(Err(Box::new(e))).await;
+                break;
+            }
+            if declared == Some(received) {
+                last = Some(bytes);
+                continue;
+            }
             if tx.send(Ok(hyper::body::Frame::data(bytes))).await.is_err() {
                 break;
             }
@@ -390,6 +537,12 @@ where
         }
     };
 
+    // A static response's slot (`static_budget`), kept until the last of its body has been
+    // handed to QUIC: each send returns once quinn has copied the piece.
+    let _static_slot = resp
+        .extensions()
+        .get::<crate::static_budget::StaticSlot>()
+        .cloned();
     let status = resp.status();
     let mut h3_resp_builder = hyper::Response::builder().status(status);
 
@@ -413,7 +566,19 @@ where
     // INVARIANT: hop-by-hop headers were filtered above; remaining headers
     // came from a successfully-built `Response`, so `body(())` cannot fail.
     let h3_resp = h3_resp_builder.body(()).unwrap();
-    send_stream.send_response(h3_resp).await?;
+    // Each send must be taken by the client within `send_stall_secs`: QUIC flow control lets
+    // it withhold credit, and the connection stays up while it answers PINGs. Past that the
+    // stream is reset, which drops what the response holds (an open file, an upstream
+    // connection) with the request task.
+    let stall = crate::h2_stream::send_stall();
+    if within(stall, send_stream.send_response(h3_resp))
+        .await
+        .transpose()?
+        .is_none()
+    {
+        reset_stalled(&mut send_stream);
+        return Ok(());
+    }
 
     use http_body_util::BodyExt;
     let mut body = resp.into_body();
@@ -421,12 +586,34 @@ where
     loop {
         match body.frame().await {
             Some(Ok(frame)) => {
-                if let Ok(data) = frame.into_data() {
-                    send_stream.send_data(data).await?;
+                if let Ok(mut data) = frame.into_data() {
+                    // A body read whole is one chunk of up to 576 KiB, and a proxied chunk may
+                    // be larger: sent in pieces of 64 KiB, so that the deadline counts per
+                    // 64 KiB, as it does on HTTP/2 (`h2_stream::SEND_PIECE`).
+                    while !data.is_empty() {
+                        let piece = data.split_to(data.len().min(H3_SEND_PIECE));
+                        if within(stall, send_stream.send_data(piece))
+                            .await
+                            .transpose()?
+                            .is_none()
+                        {
+                            reset_stalled(&mut send_stream);
+                            return Ok(());
+                        }
+                    }
                 }
             }
-            Some(Err(_)) => {
-                send_stream.finish().await?;
+            // The body broke (the upstream went away part of the way). The end of the stream is
+            // the end of the message, so finishing it here handed the client the part that had
+            // come as a whole response: the stream is reset instead, as HTTP/2 does.
+            Some(Err(e)) => {
+                log_h3_failure(
+                    &remote_addr,
+                    &method,
+                    &path,
+                    &format!("response body broke: {e}"),
+                );
+                send_stream.stop_stream(h3::error::Code::H3_INTERNAL_ERROR);
                 return Ok(());
             }
             None => break,
@@ -435,6 +622,32 @@ where
 
     send_stream.finish().await?;
     Ok(())
+}
+
+/// The most of a response body one HTTP/3 send carries: what a static file is streamed in.
+const H3_SEND_PIECE: usize = crate::h2_stream::SEND_PIECE;
+
+/// `send` to its end, or `None` when the client has not taken it within `stall` (`None` = no
+/// deadline).
+async fn within<T>(stall: Option<std::time::Duration>, send: impl Future<Output = T>) -> Option<T> {
+    match stall {
+        None => Some(send.await),
+        Some(stall) => tokio::time::timeout(stall, send).await.ok(),
+    }
+}
+
+/// Reset a response stream whose client took nothing of it within `send_stall_secs`, as
+/// HTTP/2 does (`H3_REQUEST_CANCELLED` is HTTP/3's `CANCEL`), and count it. Dropping the stream
+/// instead would finish it, and a client could read a cut body as a whole one.
+fn reset_stalled<S, B>(stream: &mut h3::server::RequestStream<S, B>)
+where
+    S: h3::quic::SendStream<B>,
+    B: bytes::Buf,
+{
+    stream.stop_stream(h3::error::Code::H3_REQUEST_CANCELLED);
+    metrics::METRICS
+        .streams_stalled
+        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
 
 #[cfg(test)]
