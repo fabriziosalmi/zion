@@ -87,7 +87,7 @@ No CLA is required — DCO is sufficient. Project license is Apache 2.0; see [LI
 
 ## Version SSOT (maintainers)
 
-`Cargo.toml` is the single source of truth for the project version. Every other version reference (`Cargo.lock`, `deploy/helm/zion/Chart.yaml` `appVersion`, `vX.Y.Z` mentions in `README.md` and `docs/security/supply-chain.md`) must match it.
+`Cargo.toml` is the single source of truth for the project version. Every other version reference (`Cargo.lock`, `deploy/helm/zion/Chart.yaml` `appVersion`, `CITATION.cff`, `vX.Y.Z` mentions in `README.md` and `docs/security/supply-chain.md`) must match it. `CITATION.cff` also carries the day of the release, which must be the one of the `CHANGELOG.md` section.
 
 To cut a release:
 

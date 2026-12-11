@@ -98,6 +98,13 @@ done
 [[ -f docs/index.md ]] && sedi "s/(<dt>Version<\/dt><dd class=\"tnum\">)$OLD(<\/dd>)/\1$NEW\2/" docs/index.md
 [[ -f .github/ISSUE_TEMPLATE/bug_report.md ]] && sedi "s/(Zion Version: \[e\.g\.) $OLD(\])/\1 $NEW\2/" .github/ISSUE_TEMPLATE/bug_report.md
 
+# 3c. CITATION.cff, which GitHub's "Cite this repository" reads: the version and
+# the day of the release, today in UTC. check-version-sync.sh compares the day
+# with the CHANGELOG section once that is written.
+TODAY=$(date -u +%Y-%m-%d)
+sedi "s/^version: \"$OLD\"\$/version: \"$NEW\"/" CITATION.cff
+sedi "s/^date-released: \".*\"\$/date-released: \"$TODAY\"/" CITATION.cff
+
 # 4. Refresh Cargo.lock so the workspace package entry matches.
 # Prefer offline to avoid network during a release bump; fall back if that fails.
 if cargo check --offline --quiet >/dev/null 2>&1; then
@@ -115,7 +122,7 @@ cat <<EOF
 
 bumped: $OLD → $NEW
 next steps:
-  1. add a CHANGELOG.md entry for $NEW
+  1. add a CHANGELOG.md entry for $NEW, dated $TODAY as CITATION.cff is
   2. bash scripts/update-readme-boot-shot.sh   (refresh the README hero
      screenshot from the real binary — it shows the version)
   3. git add -A && git commit -m "chore(release): v$NEW"

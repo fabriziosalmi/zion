@@ -104,6 +104,21 @@ for entry in "${PATTERN_CHECKS[@]}"; do
   fi
 done
 
+# ── 6. CITATION.cff names this version and the day of its CHANGELOG section ──
+# GitHub's "Cite this repository" reads it. A missing line is drift too. Between
+# a bump and its CHANGELOG entry there is no day to compare with.
+CITED_VERSION=$(sed -nE 's/^version: "(.*)"$/\1/p' CITATION.cff 2>/dev/null || true)
+CITED_DAY=$(sed -nE 's/^date-released: "(.*)"$/\1/p' CITATION.cff 2>/dev/null || true)
+if [[ "$CITED_VERSION" != "$PACKAGE_VERSION" ]]; then
+  note_drift "CITATION.cff version is ${CITED_VERSION:-missing} (expected $PACKAGE_VERSION)"
+fi
+RELEASE_DAY=$(sed -nE "s/^## \[${PACKAGE_VERSION//./\\.}\] - ([0-9]{4}-[0-9]{2}-[0-9]{2})\$/\1/p" CHANGELOG.md | head -1)
+if [[ -z "$CITED_DAY" ]]; then
+  note_drift "CITATION.cff has no date-released"
+elif [[ -n "$RELEASE_DAY" && "$CITED_DAY" != "$RELEASE_DAY" ]]; then
+  note_drift "CITATION.cff date-released is $CITED_DAY, CHANGELOG.md says $RELEASE_DAY: edit the wrong one"
+fi
+
 if [[ "$fail" -ne 0 ]]; then
   echo
   echo "Version drift detected. Fix with: scripts/bump-version.sh $PACKAGE_VERSION"
