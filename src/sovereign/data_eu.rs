@@ -4,7 +4,7 @@
 //! DO NOT EDIT MANUALLY — changes will be overwritten by CI.
 //!
 //! Sources: RIPE NCC delegated stats + IPtoASN (iptoasn.com), v4 + v6.
-//! Snapshot date: 2026-11-02 (curated-ASN holders validated against RIPEstat as-overview on this date — see the generator).
+//! Snapshot date: 2026-12-28 (curated-ASN holders validated against RIPEstat as-overview on this date — see the generator).
 //!
 //! The table follows the weekly snapshots with a delay: a run of addresses enters a
 //! class after 2 snapshots that agree, and leaves or changes class after 3. What is
@@ -15,7 +15,7 @@ use super::{CidrEntry, CidrEntry6, IpClass};
 /// The day of the last weekly snapshot folded into this table. The binary
 /// reports it at boot and on `/metrics`, so the age of the data is visible
 /// where the binary runs.
-pub const SNAPSHOT_DATE: &str = "2026-11-02";
+pub const SNAPSHOT_DATE: &str = "2026-12-28";
 
 /// The curated ASNs this table is built from, with the role each one gives
 /// to what it announces. The tests hold one pinned address for each.
@@ -155,7 +155,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x023BD000, 0x023BD3FF, IpClass::Eu),
     cr(0x023BDC00, 0x023BDFFF, IpClass::Eu),
     cr(0x023BE400, 0x023BEFFF, IpClass::Eu),
-    cr(0x023BF400, 0x023BFFFF, IpClass::Eu),
+    cr(0x023BF400, 0x023BFEFF, IpClass::Eu),
     cr(0x02400000, 0x0247FFFF, IpClass::Eu),
     cr(0x02500000, 0x0257FFFF, IpClass::Eu),
     cr(0x02680000, 0x026FFFFF, IpClass::Eu),
@@ -167,10 +167,10 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x02880000, 0x028FFFFF, IpClass::ResidentialEu),
     // ── EU-27 BASELINE (country-level) ──
     cr(0x02981000, 0x02981FFF, IpClass::Eu),
-    cr(0x02982200, 0x029823FF, IpClass::Eu),
     cr(0x02982A00, 0x029839FF, IpClass::Eu),
     cr(0x02984000, 0x029848FF, IpClass::Eu),
-    cr(0x02984A00, 0x0298D7FF, IpClass::Eu),
+    cr(0x02984A00, 0x029853FF, IpClass::Eu),
+    cr(0x02985600, 0x0298D7FF, IpClass::Eu),
     cr(0x0298E000, 0x0298F5FF, IpClass::Eu),
     cr(0x0298F700, 0x0298F7FF, IpClass::Eu),
     cr(0x0298FA00, 0x0298FAFF, IpClass::Eu),
@@ -2350,10 +2350,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x2D974000, 0x2D9743FF, IpClass::Eu),
     cr(0x2D974800, 0x2D974BFF, IpClass::Eu),
     cr(0x2D975600, 0x2D975FFF, IpClass::Eu),
-    // ── EU RESIDENTIAL ISPs ──
-    cr(0x2D977000, 0x2D9773FF, IpClass::ResidentialEu),
-    // ── EU-27 BASELINE (country-level) ──
-    cr(0x2D977400, 0x2D9779FF, IpClass::Eu),
+    cr(0x2D977000, 0x2D9779FF, IpClass::Eu),
     // ── EU DATACENTER / CLOUD ──
     cr(0x2D977A00, 0x2D977BFF, IpClass::DatacenterEu),
     // ── EU-27 BASELINE (country-level) ──
@@ -2769,7 +2766,8 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x2EAE3800, 0x2EAE3FFF, IpClass::Eu),
     cr(0x2EAE4800, 0x2EAE4FFF, IpClass::Eu),
     cr(0x2EAE5800, 0x2EAE5FFF, IpClass::Eu),
-    cr(0x2EAE8000, 0x2EAE8DFF, IpClass::Eu),
+    cr(0x2EAE8000, 0x2EAE86FF, IpClass::Eu),
+    cr(0x2EAE8800, 0x2EAE8DFF, IpClass::Eu),
     cr(0x2EAE9000, 0x2EAE9FFF, IpClass::Eu),
     cr(0x2EAEA800, 0x2EAEB7FF, IpClass::Eu),
     cr(0x2EAEC800, 0x2EAED7FF, IpClass::Eu),
@@ -3157,8 +3155,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x3E440000, 0x3E441FFF, IpClass::Eu),
     cr(0x3E444000, 0x3E4448FF, IpClass::Eu),
     cr(0x3E444B00, 0x3E444DFF, IpClass::Eu),
-    cr(0x3E444F00, 0x3E4452FF, IpClass::Eu),
-    cr(0x3E445400, 0x3E4454FF, IpClass::Eu),
+    cr(0x3E444F00, 0x3E4454FF, IpClass::Eu),
     cr(0x3E445800, 0x3E445AFF, IpClass::Eu),
     cr(0x3E445C00, 0x3E445EFF, IpClass::Eu),
     cr(0x3E44C000, 0x3E44DFFF, IpClass::Eu),
@@ -4009,9 +4006,9 @@ pub static RANGES: &[CidrEntry] = &[
     // ── EU-27 BASELINE (country-level) ──
     cr(0x4EE70000, 0x4EE7FFFF, IpClass::Eu),
     // ── EU DATACENTER / CLOUD ──
-    cr(0x4EE80000, 0x4EE87FFF, IpClass::DatacenterEu),
+    cr(0x4EE80000, 0x4EE8BFFF, IpClass::DatacenterEu),
     // ── EU-27 BASELINE (country-level) ──
-    cr(0x4EE88000, 0x4EF7FFFF, IpClass::Eu),
+    cr(0x4EE8C000, 0x4EF7FFFF, IpClass::Eu),
     // ── EU RESIDENTIAL ISPs ──
     cr(0x4EF80000, 0x4F3FFFFF, IpClass::ResidentialEu),
     // ── EU-27 BASELINE (country-level) ──
@@ -4271,9 +4268,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x5040F000, 0x5040F3FF, IpClass::ResidentialEu),
     // ── EU-27 BASELINE (country-level) ──
     cr(0x5040F400, 0x50410FFF, IpClass::Eu),
-    // ── EU DATACENTER / CLOUD ──
-    cr(0x50412000, 0x50412FFF, IpClass::DatacenterEu),
-    // ── EU-27 BASELINE (country-level) ──
+    cr(0x50412000, 0x50412FFF, IpClass::Eu),
     cr(0x50416000, 0x5041D2FF, IpClass::Eu),
     // ── EU DATACENTER / CLOUD ──
     cr(0x5041D300, 0x5041D3FF, IpClass::DatacenterEu),
@@ -4552,7 +4547,8 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x50D26000, 0x50D27FFF, IpClass::Eu),
     cr(0x50D30000, 0x50D3FFFF, IpClass::Eu),
     cr(0x50D60000, 0x50D9FFFF, IpClass::Eu),
-    cr(0x50DC0000, 0x50E0EDFF, IpClass::Eu),
+    cr(0x50DC0000, 0x50E0D7FF, IpClass::Eu),
+    cr(0x50E0DA00, 0x50E0EDFF, IpClass::Eu),
     cr(0x50E0EF00, 0x50E0FDFF, IpClass::Eu),
     cr(0x50E0FF00, 0x50E1FFFF, IpClass::Eu),
     // ── EU RESIDENTIAL ISPs ──
@@ -5123,7 +5119,8 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x5273D800, 0x5273DBFF, IpClass::Eu),
     cr(0x5273E000, 0x5273FBFF, IpClass::Eu),
     cr(0x5273FD00, 0x5273FFFF, IpClass::Eu),
-    cr(0x52746000, 0x5274FFFF, IpClass::Eu),
+    cr(0x52746000, 0x52747FFF, IpClass::Eu),
+    cr(0x5274A000, 0x5274FFFF, IpClass::Eu),
     cr(0x52756000, 0x52759FFF, IpClass::Eu),
     cr(0x5275E000, 0x5275E5FF, IpClass::Eu),
     // ── EU DATACENTER / CLOUD ──
@@ -5336,7 +5333,8 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x538A3C00, 0x538A3DFF, IpClass::Eu),
     cr(0x538A3F00, 0x538A7FFF, IpClass::Eu),
     cr(0x538B4000, 0x538B7FFF, IpClass::Eu),
-    cr(0x538BC000, 0x538E07FF, IpClass::Eu),
+    cr(0x538BC000, 0x538D3FFF, IpClass::Eu),
+    cr(0x538D7000, 0x538E07FF, IpClass::Eu),
     cr(0x538E1000, 0x538E17FF, IpClass::Eu),
     cr(0x538E2800, 0x538E33FF, IpClass::Eu),
     cr(0x538E3800, 0x538E3FFF, IpClass::Eu),
@@ -5762,9 +5760,9 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x555C7C00, 0x555C9FFF, IpClass::Eu),
     cr(0x555D0000, 0x555D13FF, IpClass::Eu),
     // ── EU DATACENTER / CLOUD ──
-    cr(0x555D1400, 0x555D15FF, IpClass::DatacenterEu),
+    cr(0x555D1400, 0x555D14FF, IpClass::DatacenterEu),
     // ── EU-27 BASELINE (country-level) ──
-    cr(0x555D1600, 0x555D1FFF, IpClass::Eu),
+    cr(0x555D1500, 0x555D1FFF, IpClass::Eu),
     cr(0x555D4000, 0x555D7FFF, IpClass::Eu),
     cr(0x555DA000, 0x555DDFFF, IpClass::Eu),
     cr(0x555E4000, 0x555E5FFF, IpClass::Eu),
@@ -6153,7 +6151,8 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x566A6000, 0x566A65FF, IpClass::Eu),
     cr(0x566A6700, 0x566A68FF, IpClass::Eu),
     cr(0x566A7700, 0x566A77FF, IpClass::Eu),
-    cr(0x566A7900, 0x566A82FF, IpClass::Eu),
+    cr(0x566A7900, 0x566A7BFF, IpClass::Eu),
+    cr(0x566A8000, 0x566A82FF, IpClass::Eu),
     cr(0x566A8400, 0x566A86FF, IpClass::Eu),
     cr(0x566A8800, 0x566A89FF, IpClass::Eu),
     cr(0x566A8F00, 0x566A8FFF, IpClass::Eu),
@@ -7171,7 +7170,11 @@ pub static RANGES: &[CidrEntry] = &[
     // ── EU RESIDENTIAL ISPs ──
     cr(0x5A523000, 0x5A5254FF, IpClass::ResidentialEu),
     // ── EU-27 BASELINE (country-level) ──
-    cr(0x5A525500, 0x5A5259FF, IpClass::Eu),
+    cr(0x5A525500, 0x5A5257FF, IpClass::Eu),
+    // ── EU RESIDENTIAL ISPs ──
+    cr(0x5A525800, 0x5A5258FF, IpClass::ResidentialEu),
+    // ── EU-27 BASELINE (country-level) ──
+    cr(0x5A525900, 0x5A5259FF, IpClass::Eu),
     // ── EU RESIDENTIAL ISPs ──
     cr(0x5A525A00, 0x5A525AFF, IpClass::ResidentialEu),
     // ── EU-27 BASELINE (country-level) ──
@@ -8453,7 +8456,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x5BDC2200, 0x5BDC25FF, IpClass::Eu),
     cr(0x5BDC2700, 0x5BDC27FF, IpClass::Eu),
     cr(0x5BDC2B00, 0x5BDC2DFF, IpClass::Eu),
-    cr(0x5BDC2F00, 0x5BDC31FF, IpClass::Eu),
+    cr(0x5BDC3000, 0x5BDC31FF, IpClass::Eu),
     cr(0x5BDC3300, 0x5BDC33FF, IpClass::Eu),
     cr(0x5BDC3500, 0x5BDC38FF, IpClass::Eu),
     cr(0x5BDC3A00, 0x5BDC3BFF, IpClass::Eu),
@@ -9064,8 +9067,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x5BECCF00, 0x5BECD4FF, IpClass::Eu),
     cr(0x5BECD600, 0x5BECD7FF, IpClass::Eu),
     cr(0x5BECDE00, 0x5BECDFFF, IpClass::Eu),
-    cr(0x5BECE400, 0x5BECE5FF, IpClass::Eu),
-    cr(0x5BECE700, 0x5BECE9FF, IpClass::Eu),
+    cr(0x5BECE400, 0x5BECE9FF, IpClass::Eu),
     cr(0x5BECED00, 0x5BECEDFF, IpClass::Eu),
     cr(0x5BECEF00, 0x5BECF5FF, IpClass::Eu),
     cr(0x5BECFE00, 0x5BECFFFF, IpClass::Eu),
@@ -9338,7 +9340,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x5C2B9000, 0x5C2B97FF, IpClass::Eu),
     cr(0x5C2BB000, 0x5C2BB7FF, IpClass::Eu),
     cr(0x5C2BC800, 0x5C2BCFFF, IpClass::Eu),
-    cr(0x5C2BE000, 0x5C2BFFFF, IpClass::Eu),
+    cr(0x5C2BE800, 0x5C2BFFFF, IpClass::Eu),
     // ── EU RESIDENTIAL ISPs ──
     cr(0x5C308000, 0x5C30BFFF, IpClass::ResidentialEu),
     // ── EU-27 BASELINE (country-level) ──
@@ -10169,7 +10171,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x5EB08000, 0x5EB080FF, IpClass::Eu),
     cr(0x5EB08200, 0x5EB083FF, IpClass::Eu),
     cr(0x5EB08600, 0x5EB095FF, IpClass::Eu),
-    cr(0x5EB09700, 0x5EB0A2FF, IpClass::Eu),
+    cr(0x5EB09700, 0x5EB0A1FF, IpClass::Eu),
     cr(0x5EB0A400, 0x5EB0ABFF, IpClass::Eu),
     cr(0x5EB0B000, 0x5EB0BEFF, IpClass::Eu),
     cr(0x5EB0C200, 0x5EB0C3FF, IpClass::Eu),
@@ -10202,7 +10204,8 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x5EBA0000, 0x5EBAFFFF, IpClass::Eu),
     cr(0x5EBB8000, 0x5EBB9FFF, IpClass::Eu),
     cr(0x5EBD0000, 0x5EBD7FFF, IpClass::Eu),
-    cr(0x5EBE8000, 0x5EBEC3FF, IpClass::Eu),
+    cr(0x5EBE8000, 0x5EBE8FFF, IpClass::Eu),
+    cr(0x5EBEA000, 0x5EBEC3FF, IpClass::Eu),
     cr(0x5EBEC800, 0x5EBECFFF, IpClass::Eu),
     cr(0x5EBEFC00, 0x5EBEFFFF, IpClass::Eu),
     cr(0x5EBF8000, 0x5EBFFFFF, IpClass::Eu),
@@ -11068,11 +11071,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x80004400, 0x800045FF, IpClass::Eu),
     cr(0x80004700, 0x80004FFF, IpClass::Eu),
     cr(0x80006000, 0x800067FF, IpClass::Eu),
-    cr(0x80006B00, 0x800075FF, IpClass::Eu),
-    // ── EU DATACENTER / CLOUD ──
-    cr(0x80007600, 0x800076FF, IpClass::DatacenterEu),
-    // ── EU-27 BASELINE (country-level) ──
-    cr(0x80007700, 0x80007FFF, IpClass::Eu),
+    cr(0x80006B00, 0x80007FFF, IpClass::Eu),
     cr(0x80009000, 0x80009FFF, IpClass::Eu),
     cr(0x8000A800, 0x8000FFFF, IpClass::Eu),
     // ── EU GOVERNMENT / RESEARCH ──
@@ -11340,6 +11339,7 @@ pub static RANGES: &[CidrEntry] = &[
     // ── EU-27 BASELINE (country-level) ──
     cr(0x839B0000, 0x839BFFFF, IpClass::Eu),
     cr(0x839F0000, 0x83A0FFFF, IpClass::Eu),
+    cr(0x83A20000, 0x83A207FF, IpClass::Eu),
     cr(0x83A29000, 0x83A297FF, IpClass::Eu),
     cr(0x83A40000, 0x83A6FFFF, IpClass::Eu),
     cr(0x83A90000, 0x83A9FFFF, IpClass::Eu),
@@ -11495,11 +11495,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x868F0000, 0x868FFFFF, IpClass::Eu),
     cr(0x86910000, 0x8693FFFF, IpClass::Eu),
     cr(0x869B0000, 0x869BFFFF, IpClass::Eu),
-    cr(0x869D0000, 0x869E77FF, IpClass::Eu),
-    // ── EU GOVERNMENT / RESEARCH ──
-    cr(0x869E7800, 0x869E7FFF, IpClass::GovEu),
-    // ── EU-27 BASELINE (country-level) ──
-    cr(0x869E8000, 0x869EFFFF, IpClass::Eu),
+    cr(0x869D0000, 0x869EFFFF, IpClass::Eu),
     // ── EU GOVERNMENT / RESEARCH ──
     cr(0x86A90000, 0x86A9FFFF, IpClass::GovEu),
     // ── EU-27 BASELINE (country-level) ──
@@ -11650,7 +11646,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x8A670000, 0x8A67FFFF, IpClass::Eu),
     cr(0x8A6A0000, 0x8A6AFFFF, IpClass::Eu),
     cr(0x8A7C9400, 0x8A7C99FF, IpClass::Eu),
-    cr(0x8A7CB100, 0x8A7CB2FF, IpClass::Eu),
+    cr(0x8A7CB100, 0x8A7CB3FF, IpClass::Eu),
     cr(0x8A7CC000, 0x8A7CCFFF, IpClass::Eu),
     cr(0x8A808800, 0x8A808FFF, IpClass::Eu),
     cr(0x8A840000, 0x8A84FFFF, IpClass::Eu),
@@ -12057,11 +12053,7 @@ pub static RANGES: &[CidrEntry] = &[
     // ── EU-27 BASELINE (country-level) ──
     cr(0x8DE39F00, 0x8DE39FFF, IpClass::Eu),
     // ── EU DATACENTER / CLOUD ──
-    cr(0x8DE3A000, 0x8DE3A0FF, IpClass::DatacenterEu),
-    // ── EU-27 BASELINE (country-level) ──
-    cr(0x8DE3A100, 0x8DE3A1FF, IpClass::Eu),
-    // ── EU DATACENTER / CLOUD ──
-    cr(0x8DE3A200, 0x8DE3A2FF, IpClass::DatacenterEu),
+    cr(0x8DE3A000, 0x8DE3A2FF, IpClass::DatacenterEu),
     // ── EU-27 BASELINE (country-level) ──
     cr(0x8DE3A300, 0x8DE3A3FF, IpClass::Eu),
     // ── EU DATACENTER / CLOUD ──
@@ -12089,11 +12081,7 @@ pub static RANGES: &[CidrEntry] = &[
     // ── EU-27 BASELINE (country-level) ──
     cr(0x8DE3B100, 0x8DE3B1FF, IpClass::Eu),
     // ── EU DATACENTER / CLOUD ──
-    cr(0x8DE3B200, 0x8DE3B2FF, IpClass::DatacenterEu),
-    // ── EU-27 BASELINE (country-level) ──
-    cr(0x8DE3B300, 0x8DE3B3FF, IpClass::Eu),
-    // ── EU DATACENTER / CLOUD ──
-    cr(0x8DE3B400, 0x8DE3B4FF, IpClass::DatacenterEu),
+    cr(0x8DE3B200, 0x8DE3B4FF, IpClass::DatacenterEu),
     // ── EU-27 BASELINE (country-level) ──
     cr(0x8DE3B500, 0x8DE3B9FF, IpClass::Eu),
     // ── EU DATACENTER / CLOUD ──
@@ -12103,7 +12091,10 @@ pub static RANGES: &[CidrEntry] = &[
     // ── EU DATACENTER / CLOUD ──
     cr(0x8DE3BC00, 0x8DE3BEFF, IpClass::DatacenterEu),
     // ── EU-27 BASELINE (country-level) ──
-    cr(0x8DE3BF00, 0x8DE3FFFF, IpClass::Eu),
+    cr(0x8DE3BF00, 0x8DE3FBFF, IpClass::Eu),
+    // ── EU DATACENTER / CLOUD ──
+    cr(0x8DE3FC00, 0x8DE3FFFF, IpClass::DatacenterEu),
+    // ── EU-27 BASELINE (country-level) ──
     cr(0x8DED0000, 0x8DEDFFFF, IpClass::Eu),
     cr(0x8DF40000, 0x8DF4FFFF, IpClass::Eu),
     // ── EU GOVERNMENT / RESEARCH ──
@@ -12750,7 +12741,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x95AA3A00, 0x95AA3BFF, IpClass::Eu),
     cr(0x95AA9000, 0x95AA91FF, IpClass::Eu),
     cr(0x95AAB000, 0x95AAB7FF, IpClass::Eu),
-    cr(0x95AAE400, 0x95AAE4FF, IpClass::Eu),
+    cr(0x95AAE000, 0x95AAE4FF, IpClass::Eu),
     // ── EU RESIDENTIAL ISPs ──
     cr(0x95AC0000, 0x95ACFFFF, IpClass::ResidentialEu),
     // ── EU-27 BASELINE (country-level) ──
@@ -12803,7 +12794,8 @@ pub static RANGES: &[CidrEntry] = &[
     // ── EU RESIDENTIAL ISPs ──
     cr(0x95F3E800, 0x95F3EBFF, IpClass::ResidentialEu),
     // ── EU-27 BASELINE (country-level) ──
-    cr(0x95F3EC00, 0x95F7FFFF, IpClass::Eu),
+    cr(0x95F3EC00, 0x95F5FCFF, IpClass::Eu),
+    cr(0x95F5FE00, 0x95F7FFFF, IpClass::Eu),
     cr(0x95F90000, 0x95F9F3FF, IpClass::Eu),
     // ── EU RESIDENTIAL ISPs ──
     cr(0x95F9F400, 0x95F9F7FF, IpClass::ResidentialEu),
@@ -12957,6 +12949,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x99347400, 0x993474FF, IpClass::DatacenterEu),
     // ── EU-27 BASELINE (country-level) ──
     cr(0x99347500, 0x99347FFF, IpClass::Eu),
+    cr(0x99388900, 0x993889FF, IpClass::Eu),
     cr(0x99388F00, 0x99388FFF, IpClass::Eu),
     cr(0x99389500, 0x993895FF, IpClass::Eu),
     cr(0x9938AB00, 0x9938ABFF, IpClass::Eu),
@@ -13279,8 +13272,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x9DAD0000, 0x9DAD1FFF, IpClass::Eu),
     cr(0x9DAD2400, 0x9DAD25FF, IpClass::Eu),
     cr(0x9DAD4400, 0x9DAD44FF, IpClass::Eu),
-    cr(0x9DAD4600, 0x9DAD48FF, IpClass::Eu),
-    cr(0x9DAD4A00, 0x9DAD4FFF, IpClass::Eu),
+    cr(0x9DAD4600, 0x9DAD4FFF, IpClass::Eu),
     // ── EU DATACENTER / CLOUD ──
     cr(0x9DAD6000, 0x9DAD7FFF, IpClass::DatacenterEu),
     // ── EU-27 BASELINE (country-level) ──
@@ -13349,11 +13341,27 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x9E830000, 0x9E83FFFF, IpClass::Eu),
     cr(0x9E928000, 0x9E928FFF, IpClass::Eu),
     cr(0x9E940000, 0x9E94FFFF, IpClass::Eu),
-    cr(0x9E9C0000, 0x9E9CAEFF, IpClass::Eu),
+    cr(0x9E9C0000, 0x9E9C9BFF, IpClass::Eu),
+    // ── EU RESIDENTIAL ISPs ──
+    cr(0x9E9C9C00, 0x9E9C9CFF, IpClass::ResidentialEu),
+    // ── EU-27 BASELINE (country-level) ──
+    cr(0x9E9C9D00, 0x9E9CA2FF, IpClass::Eu),
+    // ── EU RESIDENTIAL ISPs ──
+    cr(0x9E9CA300, 0x9E9CA3FF, IpClass::ResidentialEu),
+    // ── EU-27 BASELINE (country-level) ──
+    cr(0x9E9CA400, 0x9E9CACFF, IpClass::Eu),
+    // ── EU RESIDENTIAL ISPs ──
+    cr(0x9E9CAD00, 0x9E9CADFF, IpClass::ResidentialEu),
+    // ── EU-27 BASELINE (country-level) ──
+    cr(0x9E9CAE00, 0x9E9CAEFF, IpClass::Eu),
     // ── EU RESIDENTIAL ISPs ──
     cr(0x9E9CAF00, 0x9E9CAFFF, IpClass::ResidentialEu),
     // ── EU-27 BASELINE (country-level) ──
-    cr(0x9E9CB000, 0x9E9CB8FF, IpClass::Eu),
+    cr(0x9E9CB000, 0x9E9CB6FF, IpClass::Eu),
+    // ── EU RESIDENTIAL ISPs ──
+    cr(0x9E9CB700, 0x9E9CB7FF, IpClass::ResidentialEu),
+    // ── EU-27 BASELINE (country-level) ──
+    cr(0x9E9CB800, 0x9E9CB8FF, IpClass::Eu),
     // ── EU RESIDENTIAL ISPs ──
     cr(0x9E9CB900, 0x9E9CB9FF, IpClass::ResidentialEu),
     // ── EU-27 BASELINE (country-level) ──
@@ -13437,7 +13445,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x9FC10000, 0x9FC1FFFF, IpClass::Eu),
     cr(0x9FC30000, 0x9FC3FFFF, IpClass::Eu),
     cr(0x9FC8CA00, 0x9FC8CAFF, IpClass::Eu),
-    cr(0x9FC8CE00, 0x9FC8D3FF, IpClass::Eu),
+    cr(0x9FC8CD00, 0x9FC8D7FF, IpClass::Eu),
     cr(0x9FC8DC00, 0x9FC8DDFF, IpClass::Eu),
     cr(0x9FC8E400, 0x9FC8E7FF, IpClass::Eu),
     cr(0x9FC8EE00, 0x9FC8EEFF, IpClass::Eu),
@@ -13613,11 +13621,7 @@ pub static RANGES: &[CidrEntry] = &[
     // ── EU DATACENTER / CLOUD ──
     cr(0xA305B200, 0xA305B2FF, IpClass::DatacenterEu),
     // ── EU-27 BASELINE (country-level) ──
-    cr(0xA305B300, 0xA305BAFF, IpClass::Eu),
-    // ── EU DATACENTER / CLOUD ──
-    cr(0xA305BB00, 0xA305BBFF, IpClass::DatacenterEu),
-    // ── EU-27 BASELINE (country-level) ──
-    cr(0xA305BC00, 0xA305FFFF, IpClass::Eu),
+    cr(0xA305B300, 0xA305FFFF, IpClass::Eu),
     // ── EU GOVERNMENT / RESEARCH ──
     cr(0xA3090000, 0xA309FFFF, IpClass::GovEu),
     // ── EU-27 BASELINE (country-level) ──
@@ -13672,9 +13676,11 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0xA4252700, 0xA42527FF, IpClass::DatacenterEu),
     // ── EU-27 BASELINE (country-level) ──
     cr(0xA4252A00, 0xA4252BFF, IpClass::Eu),
-    cr(0xA4252E00, 0xA42547FF, IpClass::Eu),
+    cr(0xA4252E00, 0xA4253EFF, IpClass::Eu),
+    cr(0xA4254000, 0xA42547FF, IpClass::Eu),
     cr(0xA4255000, 0xA4255FFF, IpClass::Eu),
-    cr(0xA4257000, 0xA425FFFF, IpClass::Eu),
+    cr(0xA4257000, 0xA4257FFF, IpClass::Eu),
+    cr(0xA425A000, 0xA425FFFF, IpClass::Eu),
     cr(0xA4276000, 0xA4277FFF, IpClass::Eu),
     cr(0xA428A000, 0xA428CFFF, IpClass::Eu),
     cr(0xA428EB00, 0xA428EBFF, IpClass::Eu),
@@ -13872,6 +13878,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0xADEA4400, 0xADEA47FF, IpClass::DatacenterEu),
     // ── EU-27 BASELINE (country-level) ──
     cr(0xADEA8000, 0xADEA87FF, IpClass::Eu),
+    cr(0xADEAC800, 0xADEACFFF, IpClass::Eu),
     cr(0xADF32000, 0xADF32FFF, IpClass::Eu),
     cr(0xADF5A000, 0xADF5A7FF, IpClass::Eu),
     // ── EU DATACENTER / CLOUD ──
@@ -13916,7 +13923,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0xB0358800, 0xB03589FF, IpClass::ResidentialEu),
     // ── EU-27 BASELINE (country-level) ──
     cr(0xB0358A00, 0xB0358BFF, IpClass::Eu),
-    cr(0xB0359000, 0xB03591FF, IpClass::Eu),
+    cr(0xB0359100, 0xB03591FF, IpClass::Eu),
     cr(0xB035B000, 0xB035B3FF, IpClass::Eu),
     cr(0xB035BC00, 0xB035BFFF, IpClass::Eu),
     cr(0xB0382800, 0xB0382FFF, IpClass::Eu),
@@ -14043,7 +14050,8 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0xB06AA000, 0xB06ABFFF, IpClass::Eu),
     cr(0xB06B1000, 0xB06B2FFF, IpClass::Eu),
     cr(0xB06B4000, 0xB06B4FFF, IpClass::Eu),
-    cr(0xB06B6800, 0xB06B9FFF, IpClass::Eu),
+    cr(0xB06B6800, 0xB06B77FF, IpClass::Eu),
+    cr(0xB06B7C00, 0xB06B9FFF, IpClass::Eu),
     cr(0xB06BA800, 0xB06BAFFF, IpClass::Eu),
     cr(0xB06C8000, 0xB06C87FF, IpClass::Eu),
     cr(0xB06CE000, 0xB06CE7FF, IpClass::Eu),
@@ -14813,11 +14821,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0xB90A5C00, 0xB90A5CFF, IpClass::Eu),
     cr(0xB90A6000, 0xB90A63FF, IpClass::Eu),
     cr(0xB90A6C00, 0xB90A6FFF, IpClass::Eu),
-    cr(0xB90A7400, 0xB90A77FF, IpClass::Eu),
-    // ── EU RESIDENTIAL ISPs ──
-    cr(0xB90A7800, 0xB90A79FF, IpClass::ResidentialEu),
-    // ── EU-27 BASELINE (country-level) ──
-    cr(0xB90A7A00, 0xB90A7FFF, IpClass::Eu),
+    cr(0xB90A7400, 0xB90A7FFF, IpClass::Eu),
     cr(0xB90A8400, 0xB90A87FF, IpClass::Eu),
     cr(0xB90A9400, 0xB90A97FF, IpClass::Eu),
     cr(0xB90A9C00, 0xB90AABFF, IpClass::Eu),
@@ -15312,9 +15316,6 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0xB923E000, 0xB923F3FF, IpClass::Eu),
     cr(0xB9240000, 0xB92407FF, IpClass::Eu),
     cr(0xB9240C00, 0xB92415FF, IpClass::Eu),
-    // ── EU RESIDENTIAL ISPs ──
-    cr(0xB9242800, 0xB92429FF, IpClass::ResidentialEu),
-    // ── EU-27 BASELINE (country-level) ──
     cr(0xB9242A00, 0xB9242FFF, IpClass::Eu),
     cr(0xB9243400, 0xB92437FF, IpClass::Eu),
     cr(0xB9244000, 0xB92443FF, IpClass::Eu),
@@ -15495,11 +15496,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0xB92DC400, 0xB92DD3FF, IpClass::Eu),
     cr(0xB92DD800, 0xB92DDBFF, IpClass::Eu),
     cr(0xB92DE400, 0xB92DEBFF, IpClass::Eu),
-    cr(0xB92DF000, 0xB92DF7FF, IpClass::Eu),
-    // ── EU RESIDENTIAL ISPs ──
-    cr(0xB92DF800, 0xB92DFBFF, IpClass::ResidentialEu),
-    // ── EU-27 BASELINE (country-level) ──
-    cr(0xB92DFC00, 0xB92DFFFF, IpClass::Eu),
+    cr(0xB92DF000, 0xB92DFFFF, IpClass::Eu),
     cr(0xB92E1400, 0xB92E27FF, IpClass::Eu),
     cr(0xB92E4000, 0xB92E44FF, IpClass::Eu),
     cr(0xB92E4600, 0xB92E4BFF, IpClass::Eu),
@@ -17075,11 +17072,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0xB9851900, 0xB9851BFF, IpClass::Eu),
     cr(0xB9852100, 0xB98521FF, IpClass::Eu),
     cr(0xB9852400, 0xB98527FF, IpClass::Eu),
-    cr(0xB9853000, 0xB98549FF, IpClass::Eu),
-    // ── EU DATACENTER / CLOUD ──
-    cr(0xB9854A00, 0xB9854AFF, IpClass::DatacenterEu),
-    // ── EU-27 BASELINE (country-level) ──
-    cr(0xB9854B00, 0xB98553FF, IpClass::Eu),
+    cr(0xB9853000, 0xB98553FF, IpClass::Eu),
     cr(0xB9855800, 0xB9857BFF, IpClass::Eu),
     cr(0xB9857E00, 0xB9858BFF, IpClass::Eu),
     cr(0xB9859000, 0xB98593FF, IpClass::Eu),
@@ -17316,8 +17309,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0xB9919000, 0xB99193FF, IpClass::Eu),
     cr(0xB991A000, 0xB991B3FF, IpClass::Eu),
     cr(0xB991BC00, 0xB991BCFF, IpClass::Eu),
-    cr(0xB991BE00, 0xB991BEFF, IpClass::Eu),
-    cr(0xB991C000, 0xB991C7FF, IpClass::Eu),
+    cr(0xB991BE00, 0xB991C7FF, IpClass::Eu),
     cr(0xB991CC00, 0xB991D3FF, IpClass::Eu),
     cr(0xB991D800, 0xB991EBFF, IpClass::Eu),
     cr(0xB991F000, 0xB991F3FF, IpClass::Eu),
@@ -17945,9 +17937,6 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0xB9B23000, 0xB9B230FF, IpClass::Eu),
     cr(0xB9B23800, 0xB9B23BFF, IpClass::Eu),
     cr(0xB9B24000, 0xB9B263FF, IpClass::Eu),
-    // ── EU RESIDENTIAL ISPs ──
-    cr(0xB9B26C00, 0xB9B26CFF, IpClass::ResidentialEu),
-    // ── EU-27 BASELINE (country-level) ──
     cr(0xB9B26D00, 0xB9B277FF, IpClass::Eu),
     cr(0xB9B27C00, 0xB9B27FFF, IpClass::Eu),
     cr(0xB9B28400, 0xB9B28FFF, IpClass::Eu),
@@ -19032,11 +19021,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0xB9E28800, 0xB9E28BFF, IpClass::Eu),
     cr(0xB9E29000, 0xB9E293FF, IpClass::Eu),
     cr(0xB9E29800, 0xB9E29FFF, IpClass::Eu),
-    cr(0xB9E2A400, 0xB9E2B4FF, IpClass::Eu),
-    // ── EU DATACENTER / CLOUD ──
-    cr(0xB9E2B500, 0xB9E2B5FF, IpClass::DatacenterEu),
-    // ── EU-27 BASELINE (country-level) ──
-    cr(0xB9E2B600, 0xB9E2C7FF, IpClass::Eu),
+    cr(0xB9E2A400, 0xB9E2C7FF, IpClass::Eu),
     cr(0xB9E2CC00, 0xB9E2CCFF, IpClass::Eu),
     // ── EU DATACENTER / CLOUD ──
     cr(0xB9E2CD00, 0xB9E2CDFF, IpClass::DatacenterEu),
@@ -20030,7 +20015,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0xBCF14500, 0xBCF145FF, IpClass::Eu),
     cr(0xBCF14700, 0xBCF14BFF, IpClass::Eu),
     cr(0xBCF15000, 0xBCF153FF, IpClass::Eu),
-    cr(0xBCF15500, 0xBCF169FF, IpClass::Eu),
+    cr(0xBCF15600, 0xBCF169FF, IpClass::Eu),
     cr(0xBCF16C00, 0xBCF177FF, IpClass::Eu),
     cr(0xBCF17900, 0xBCF179FF, IpClass::Eu),
     cr(0xBCF17C00, 0xBCF17EFF, IpClass::Eu),
@@ -20919,7 +20904,8 @@ pub static RANGES: &[CidrEntry] = &[
     // ── EU-27 BASELINE (country-level) ──
     cr(0xC0813400, 0xC08135FF, IpClass::Eu),
     cr(0xC0813700, 0xC08137FF, IpClass::Eu),
-    cr(0xC0813A00, 0xC0813DFF, IpClass::Eu),
+    cr(0xC0813A00, 0xC0813BFF, IpClass::Eu),
+    cr(0xC0813D00, 0xC0813DFF, IpClass::Eu),
     cr(0xC0815000, 0xC08150FF, IpClass::Eu),
     cr(0xC0816200, 0xC08162FF, IpClass::Eu),
     cr(0xC0820000, 0xC082FFFF, IpClass::Eu),
@@ -21867,7 +21853,6 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0xC1213200, 0xC12135FF, IpClass::Eu),
     cr(0xC1213800, 0xC1213DFF, IpClass::Eu),
     cr(0xC1214E00, 0xC1214FFF, IpClass::Eu),
-    cr(0xC1215700, 0xC12157FF, IpClass::Eu),
     cr(0xC1215A00, 0xC1215BFF, IpClass::Eu),
     cr(0xC1216100, 0xC12163FF, IpClass::Eu),
     cr(0xC1216900, 0xC1216BFF, IpClass::Eu),
@@ -22774,6 +22759,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0xC16C5800, 0xC16C5FFF, IpClass::Eu),
     cr(0xC16C6200, 0xC16C63FF, IpClass::Eu),
     cr(0xC16C6A00, 0xC16C73FF, IpClass::Eu),
+    cr(0xC16C7800, 0xC16C79FF, IpClass::Eu),
     cr(0xC16C7B00, 0xC16C7FFF, IpClass::Eu),
     cr(0xC16C8300, 0xC16C85FF, IpClass::Eu),
     cr(0xC16C8A00, 0xC16C8BFF, IpClass::Eu),
@@ -23442,7 +23428,7 @@ pub static RANGES: &[CidrEntry] = &[
     // ── EU-27 BASELINE (country-level) ──
     cr(0xC1B2E800, 0xC1B2EBFF, IpClass::Eu),
     cr(0xC1B2F000, 0xC1B2F7FF, IpClass::Eu),
-    cr(0xC1B2FC00, 0xC1BA01FF, IpClass::Eu),
+    cr(0xC1B30000, 0xC1BA01FF, IpClass::Eu),
     cr(0xC1BA0300, 0xC1BA07FF, IpClass::Eu),
     // ── EU RESIDENTIAL ISPs ──
     cr(0xC1BA0800, 0xC1BA08FF, IpClass::ResidentialEu),
@@ -24192,7 +24178,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0xC206F500, 0xC206F6FF, IpClass::Eu),
     cr(0xC206F900, 0xC206FAFF, IpClass::Eu),
     cr(0xC206FD00, 0xC206FDFF, IpClass::Eu),
-    cr(0xC2070000, 0xC2080DFF, IpClass::Eu),
+    cr(0xC2070000, 0xC2080EFF, IpClass::Eu),
     cr(0xC2081000, 0xC2081BFF, IpClass::Eu),
     cr(0xC2081D00, 0xC2082EFF, IpClass::Eu),
     cr(0xC2083000, 0xC20830FF, IpClass::Eu),
@@ -24567,10 +24553,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0xC225FF00, 0xC225FFFF, IpClass::Eu),
     cr(0xC2260C00, 0xC2260FFF, IpClass::Eu),
     cr(0xC2261400, 0xC22617FF, IpClass::Eu),
-    cr(0xC2261C00, 0xC22632FF, IpClass::Eu),
-    // ── EU RESIDENTIAL ISPs ──
-    cr(0xC2263300, 0xC22633FF, IpClass::ResidentialEu),
-    // ── EU-27 BASELINE (country-level) ──
+    cr(0xC2261C00, 0xC22633FF, IpClass::Eu),
     cr(0xC2263800, 0xC2263FFF, IpClass::Eu),
     cr(0xC2266000, 0xC2269FFF, IpClass::Eu),
     cr(0xC2270000, 0xC22723FF, IpClass::Eu),
@@ -26271,8 +26254,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0xC2EE1000, 0xC2EE1FFF, IpClass::Eu),
     cr(0xC2EE2C00, 0xC2EE2EFF, IpClass::Eu),
     cr(0xC2EE3800, 0xC2EE3BFF, IpClass::Eu),
-    cr(0xC2EE4D00, 0xC2EE4DFF, IpClass::Eu),
-    cr(0xC2EE4F00, 0xC2EE4FFF, IpClass::Eu),
+    cr(0xC2EE4D00, 0xC2EE4FFF, IpClass::Eu),
     cr(0xC2EF0000, 0xC2F203FF, IpClass::Eu),
     cr(0xC2F20C00, 0xC2F215FF, IpClass::Eu),
     cr(0xC2F22100, 0xC2F221FF, IpClass::Eu),
@@ -28195,7 +28177,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0xD1B1B000, 0xD1B1B1FF, IpClass::Eu),
     cr(0xD1CE2600, 0xD1CE27FF, IpClass::Eu),
     cr(0xD1D53000, 0xD1D53FFF, IpClass::Eu),
-    cr(0xD1D82000, 0xD1D827FF, IpClass::Eu),
+    cr(0xD1D80000, 0xD1D827FF, IpClass::Eu),
     cr(0xD1DE4D00, 0xD1DE4DFF, IpClass::Eu),
     cr(0xD1E3C000, 0xD1E3FFFF, IpClass::Eu),
     cr(0xD1ED9400, 0xD1ED95FF, IpClass::Eu),
@@ -28456,7 +28438,10 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0xD44EC000, 0xD44F6FFF, IpClass::Eu),
     cr(0xD44F8000, 0xD44FFFFF, IpClass::Eu),
     cr(0xD4504000, 0xD4505FFF, IpClass::Eu),
-    cr(0xD4508000, 0xD450C3FF, IpClass::Eu),
+    cr(0xD4508000, 0xD450C2FF, IpClass::Eu),
+    // ── EU DATACENTER / CLOUD ──
+    cr(0xD450C300, 0xD450C3FF, IpClass::DatacenterEu),
+    // ── EU-27 BASELINE (country-level) ──
     cr(0xD450D000, 0xD450D7FF, IpClass::Eu),
     cr(0xD450E000, 0xD4511FFF, IpClass::Eu),
     cr(0xD4512C00, 0xD4512FFF, IpClass::Eu),
@@ -29227,7 +29212,8 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0xD5BB4000, 0xD5BB5FFF, IpClass::Eu),
     cr(0xD5BB8000, 0xD5BB93FF, IpClass::Eu),
     cr(0xD5BB9800, 0xD5BB9BFF, IpClass::Eu),
-    cr(0xD5BBC000, 0xD5BBF7FF, IpClass::Eu),
+    cr(0xD5BBC000, 0xD5BBDFFF, IpClass::Eu),
+    cr(0xD5BBF000, 0xD5BBF7FF, IpClass::Eu),
     cr(0xD5BC6000, 0xD5BC9FFF, IpClass::Eu),
     cr(0xD5BD0000, 0xD5BD3FFF, IpClass::Eu),
     cr(0xD5BD6000, 0xD5BD7FFF, IpClass::Eu),
@@ -29843,7 +29829,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0xD9AC2000, 0xD9AC4FFF, IpClass::Eu),
     cr(0xD9AC9000, 0xD9ACBFFF, IpClass::Eu),
     // ── EU RESIDENTIAL ISPs ──
-    cr(0xD9ACC000, 0xD9ACCFFF, IpClass::ResidentialEu),
+    cr(0xD9ACC000, 0xD9ACC7FF, IpClass::ResidentialEu),
     // ── EU-27 BASELINE (country-level) ──
     cr(0xD9ACD000, 0xD9AD0FFF, IpClass::Eu),
     cr(0xD9AD2000, 0xD9AD2FFF, IpClass::Eu),
@@ -30093,7 +30079,6 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x2001067802FC00000000000000000000, 0x2001067802FCFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x20010678030000000000000000000000, 0x200106780303FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x20010678031000000000000000000000, 0x200106780310FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
-    cr6(0x20010678031400000000000000000000, 0x200106780314FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x20010678032000000000000000000000, 0x200106780320FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x20010678032400000000000000000000, 0x200106780324FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x20010678033000000000000000000000, 0x200106780330FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -30123,7 +30108,6 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x2001067803A800000000000000000000, 0x2001067803A8FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2001067803AC00000000000000000000, 0x2001067803ACFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2001067803B000000000000000000000, 0x2001067803B0FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
-    cr6(0x2001067803B400000000000000000000, 0x2001067803B4FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2001067803B800000000000000000000, 0x2001067803B8FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2001067803BC00000000000000000000, 0x2001067803BCFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2001067803C000000000000000000000, 0x2001067803C0FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -30401,7 +30385,6 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x200106780A7800000000000000000000, 0x200106780A78FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x200106780A7C00000000000000000000, 0x200106780A7CFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x200106780A8000000000000000000000, 0x200106780A80FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
-    cr6(0x200106780A8400000000000000000000, 0x200106780A84FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x200106780A8800000000000000000000, 0x200106780A88FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x200106780A8C00000000000000000000, 0x200106780A8CFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x200106780A9000000000000000000000, 0x200106780A90FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -30427,9 +30410,6 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x200106780B1000000000000000000000, 0x200106780B10FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x200106780B1400000000000000000000, 0x200106780B14FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x200106780B1800000000000000000000, 0x200106780B18FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
-    // ── EU RESIDENTIAL ISPs ──
-    cr6(0x200106780B1C00000000000000000000, 0x200106780B1CFFFFFFFFFFFFFFFFFFFF, IpClass::ResidentialEu),
-    // ── EU-27 BASELINE (country-level) ──
     cr6(0x200106780B2800000000000000000000, 0x200106780B28FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x200106780B3000000000000000000000, 0x200106780B30FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x200106780B3800000000000000000000, 0x200106780B38FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -30718,7 +30698,6 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x20010678118000000000000000000000, 0x200106781180FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x20010678118C00000000000000000000, 0x20010678118CFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x20010678119000000000000000000000, 0x200106781190FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
-    cr6(0x20010678119400000000000000000000, 0x200106781194FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2001067811B000000000000000000000, 0x2001067811B0FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2001067811B400000000000000000000, 0x2001067811B4FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2001067811BC00000000000000000000, 0x2001067811BCFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -30796,6 +30775,10 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x20010678138400000000000000000000, 0x200106781384FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x20010678138800000000000000000000, 0x200106781388FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x20010678138C00000000000000000000, 0x20010678138CFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
+    cr6(0x20010678139000000000000000000000, 0x200106781390FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
+    cr6(0x2001067813A000000000000000000000, 0x2001067813A0FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
+    cr6(0x2001067813B000000000000000000000, 0x2001067813B0FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
+    cr6(0x2001067813B400000000000000000000, 0x2001067813B4FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2001067C000000000000000000000000, 0x2001067C0000FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2001067C000400000000000000000000, 0x2001067C0004FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2001067C000C00000000000000000000, 0x2001067C000CFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -32261,7 +32244,6 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x2001067C27A400000000000000000000, 0x2001067C27A4FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2001067C27A800000000000000000000, 0x2001067C27A8FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2001067C27AC00000000000000000000, 0x2001067C27ACFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
-    cr6(0x2001067C27B000000000000000000000, 0x2001067C27B0FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2001067C27B400000000000000000000, 0x2001067C27B4FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2001067C27BC00000000000000000000, 0x2001067C27BCFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2001067C27C400000000000000000000, 0x2001067C27C4FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -32302,6 +32284,7 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x2001067C287C00000000000000000000, 0x2001067C287CFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2001067C288000000000000000000000, 0x2001067C2880FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2001067C288400000000000000000000, 0x2001067C2884FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
+    cr6(0x2001067C288800000000000000000000, 0x2001067C2888FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2001067C289000000000000000000000, 0x2001067C2890FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2001067C289400000000000000000000, 0x2001067C2894FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2001067C289800000000000000000000, 0x2001067C2898FFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -34185,7 +34168,6 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x2A010498000000000000000000000000, 0x2A010498FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A0104A0000000000000000000000000, 0x2A0104B0FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A0104D0000000000000000000000000, 0x2A0104D0FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
-    cr6(0x2A0104D8000000000000000000000000, 0x2A0104D8FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A0104E0000000000000000000000000, 0x2A0104E7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A0104F0000000000000000000000000, 0x2A0104F0FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     // ── EU DATACENTER / CLOUD ──
@@ -34229,7 +34211,6 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x2A010710000000000000000000000000, 0x2A010710FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A010728000000000000000000000000, 0x2A01072FFFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A010740000000000000000000000000, 0x2A010740FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
-    cr6(0x2A010770000000000000000000000000, 0x2A010770FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A010780000000000000000000000000, 0x2A010780FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A010788000000000000000000000000, 0x2A010788FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A0107A0000000000000000000000000, 0x2A0107A7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -35492,7 +35473,7 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x2A025F00000000000000000000000000, 0x2A025F00FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A025F40000000000000000000000000, 0x2A025F40FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A025F60000000000000000000000000, 0x2A025F60FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
-    cr6(0x2A025FA0000000000000000000000000, 0x2A025FA0FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
+    cr6(0x2A025FA0000000000000000000000000, 0x2A025FA7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A025FC0000000000000000000000000, 0x2A025FC0FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A026000000000000000000000000000, 0x2A026000FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A026080000000000000000000000000, 0x2A026080FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -37499,7 +37480,6 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x2A052A80000000000000000000000000, 0x2A052A87FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A052C00000000000000000000000000, 0x2A052C03FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A052C20000000000000000000000000, 0x2A052C23FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
-    cr6(0x2A052C40000000000000000000000000, 0x2A052C47FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A052D00000000000000000000000000, 0x2A052D07FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A052E00000000000000000000000000, 0x2A052E00FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A052E80000000000000000000000000, 0x2A052E87FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -40464,7 +40444,6 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x2A0B6B40000000000000000000000000, 0x2A0B6B47FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A0B6C00000000000000000000000000, 0x2A0B6C07FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A0B6C40000000000000000000000000, 0x2A0B6C47FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
-    cr6(0x2A0B6C80000000000000000000000000, 0x2A0B6C87FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A0B6D40000000000000000000000000, 0x2A0B6D47FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A0B6D80000000000000000000000000, 0x2A0B6D87FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A0B6E00000000000000000000000000, 0x2A0B6E07FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -40580,7 +40559,6 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x2A0BA0C0000000000000000000000000, 0x2A0BA0C7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A0BA140000000000000000000000000, 0x2A0BA147FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A0BA180000000000000000000000000, 0x2A0BA187FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
-    cr6(0x2A0BA1C0000000000000000000000000, 0x2A0BA1C7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A0BA200000000000000000000000000, 0x2A0BA207FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A0BA240000000000000000000000000, 0x2A0BA247FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A0BA2C0000000000000000000000000, 0x2A0BA2C7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -42980,7 +42958,6 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x2A101740000000000000000000000000, 0x2A101747FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A101780000000000000000000000000, 0x2A101787FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A1017C0000000000000000000000000, 0x2A1017C7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
-    cr6(0x2A101800000000000000000000000000, 0x2A101807FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A101880000000000000000000000000, 0x2A101887FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A101940000000000000000000000000, 0x2A101940FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A101980000000000000000000000000, 0x2A101987FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -43400,7 +43377,6 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x2A10C280000000000000000000000000, 0x2A10C280FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A10C2C0000000000000000000000000, 0x2A10C2C7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A10C300000000000000000000000000, 0x2A10C307FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
-    cr6(0x2A10C380000000000000000000000000, 0x2A10C387FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A10C3C0000000000000000000000000, 0x2A10C3C7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A10C400000000000000000000000000, 0x2A10C407FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A10C480000000000000000000000000, 0x2A10C487FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -43810,6 +43786,7 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x2A119B80000000000000000000000000, 0x2A119B87FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A119D40000000000000000000000000, 0x2A119D47FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A119DC0000000000000000000000000, 0x2A119DC7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
+    cr6(0x2A119E40000000000000000000000000, 0x2A119E47FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A119EC0000000000000000000000000, 0x2A119EC7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A119F80000000000000000000000000, 0x2A119F87FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A11A100000000000000000000000000, 0x2A11A107FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -43827,6 +43804,7 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x2A11A700000000000000000000000000, 0x2A11A707FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A11A740000000000000000000000000, 0x2A11A747FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A11A780000000000000000000000000, 0x2A11A787FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
+    cr6(0x2A11A840000000000000000000000000, 0x2A11A847FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A11A880000000000000000000000000, 0x2A11A887FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A11A900000000000000000000000000, 0x2A11A907FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A11A980000000000000000000000000, 0x2A11A987FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -43891,6 +43869,7 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x2A11C940000000000000000000000000, 0x2A11C947FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A11CA00000000000000000000000000, 0x2A11CA07FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A11CA40000000000000000000000000, 0x2A11CA47FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
+    cr6(0x2A11CA80000000000000000000000000, 0x2A11CA87FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A11CB00000000000000000000000000, 0x2A11CB07FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A11CC40000000000000000000000000, 0x2A11CC47FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A11CC80000000000000000000000000, 0x2A11CC87FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -43990,6 +43969,7 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x2A120840000000000000000000000000, 0x2A120847FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A120880000000000000000000000000, 0x2A120887FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A1208C0000000000000000000000000, 0x2A1208C7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
+    cr6(0x2A120940000000000000000000000000, 0x2A120947FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A120980000000000000000000000000, 0x2A120987FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A120A80000000000000000000000000, 0x2A120A87FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A120B00000000000000000000000000, 0x2A120B07FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -44014,6 +43994,7 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x2A1216C0000000000000000000000000, 0x2A1216C0FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A121780000000000000000000000000, 0x2A121787FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A1217C0000000000000000000000000, 0x2A1217C7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
+    cr6(0x2A121A00000000000000000000000000, 0x2A121A07FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A121AC0000000000000000000000000, 0x2A121AC7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A121B00000000000000000000000000, 0x2A121B07FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A121B40000000000000000000000000, 0x2A121B47FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -44022,6 +44003,7 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x2A121D00000000000000000000000000, 0x2A121D07FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A121D40000000000000000000000000, 0x2A121D47FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A121E00000000000000000000000000, 0x2A121E07FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
+    cr6(0x2A121E40000000000000000000000000, 0x2A121E47FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A122000000000000000000000000000, 0x2A122007FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A122100000000000000000000000000, 0x2A122107FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A122140000000000000000000000000, 0x2A122147FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -44077,6 +44059,7 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x2A124640000000000000000000000000, 0x2A124640FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A124700000000000000000000000000, 0x2A124707FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A124780000000000000000000000000, 0x2A124780FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
+    cr6(0x2A124840000000000000000000000000, 0x2A124847FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A124880000000000000000000000000, 0x2A124887FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A1248C0000000000000000000000000, 0x2A1248C7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A124940000000000000000000000000, 0x2A124947FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -44132,6 +44115,7 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x2A1263C0000000000000000000000000, 0x2A1263C7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A126400000000000000000000000000, 0x2A126407FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A1264C0000000000000000000000000, 0x2A1264C7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
+    cr6(0x2A126500000000000000000000000000, 0x2A126507FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A126540000000000000000000000000, 0x2A126547FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A126580000000000000000000000000, 0x2A126587FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A1266C0000000000000000000000000, 0x2A1266C7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -44143,6 +44127,7 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x2A126900100000000000000000000000, 0x2A12690010FFFFFFFFFFFFFFFFFFFFFF, IpClass::ResidentialEu),
     // ── EU-27 BASELINE (country-level) ──
     cr6(0x2A126900110000000000000000000000, 0x2A126900FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
+    cr6(0x2A126940000000000000000000000000, 0x2A126947FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A1269C0000000000000000000000000, 0x2A1269C7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A126A00000000000000000000000000, 0x2A126A07FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A126A40000000000000000000000000, 0x2A126A47FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -44156,7 +44141,9 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x2A126E40000000000000000000000000, 0x2A126E47FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A126EC0000000000000000000000000, 0x2A126EC7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A126F80000000000000000000000000, 0x2A126F87FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
+    cr6(0x2A127000000000000000000000000000, 0x2A127007FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A127040000000000000000000000000, 0x2A127040FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
+    cr6(0x2A127100000000000000000000000000, 0x2A127107FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A127140000000000000000000000000, 0x2A127147FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A1271C0000000000000000000000000, 0x2A1271C7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A127280000000000000000000000000, 0x2A127287FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -44205,6 +44192,7 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x2A128E40000000000000000000000000, 0x2A128E47FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A128E80000000000000000000000000, 0x2A128E87FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A128F00000000000000000000000000, 0x2A128F07FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
+    cr6(0x2A128FC0000000000000000000000000, 0x2A128FC7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A129000000000000000000000000000, 0x2A129007FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A129080000000000000000000000000, 0x2A129087FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A1290C0000000000000000000000000, 0x2A1290C7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
@@ -44213,6 +44201,7 @@ pub static RANGES6: &[CidrEntry6] = &[
     cr6(0x2A129280000000000000000000000000, 0x2A129287FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A129380000000000000000000000000, 0x2A129387FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A129440000000000000000000000000, 0x2A129447FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
+    cr6(0x2A1294C0000000000000000000000000, 0x2A1294C7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A129580000000000000000000000000, 0x2A129587FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A1295C0000000000000000000000000, 0x2A1295C7FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
     cr6(0x2A129640000000000000000000000000, 0x2A129647FFFFFFFFFFFFFFFFFFFFFFFF, IpClass::Eu),
