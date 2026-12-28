@@ -4,7 +4,7 @@
 //! DO NOT EDIT MANUALLY — changes will be overwritten by CI.
 //!
 //! Sources: RIPE NCC delegated stats + IPtoASN (iptoasn.com), v4 + v6.
-//! Snapshot date: 2026-11-02 (curated-ASN holders validated against RIPEstat as-overview on this date — see the generator).
+//! Snapshot date: 2026-12-28 (curated-ASN holders validated against RIPEstat as-overview on this date — see the generator).
 //!
 //! The table follows the weekly snapshots with a delay: a run of addresses enters a
 //! class after 2 snapshots that agree, and leaves or changes class after 3. What is
@@ -15,7 +15,7 @@ use super::{CidrEntry, CidrEntry6, IpClass};
 /// The day of the last weekly snapshot folded into this table. The binary
 /// reports it at boot and on `/metrics`, so the age of the data is visible
 /// where the binary runs.
-pub const SNAPSHOT_DATE: &str = "2026-11-02";
+pub const SNAPSHOT_DATE: &str = "2026-12-28";
 
 /// The curated ASNs this table is built from, with the role each one gives
 /// to what it announces. The tests hold one pinned address for each.
@@ -195,9 +195,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x511B4A00, 0x511B4AFF, IpClass::DatacenterIta),
     cr(0x511DB000, 0x511DB3FF, IpClass::DatacenterIta),
     // ── RESIDENTIAL ISPs ──
-    cr(0x51480000, 0x514AEDFF, IpClass::ResidentialIta),
-    cr(0x514AF000, 0x514AFBFF, IpClass::ResidentialIta),
-    cr(0x514AFD00, 0x514BFFFF, IpClass::ResidentialIta),
+    cr(0x51480000, 0x514BFFFF, IpClass::ResidentialIta),
     cr(0x51510000, 0x5151FFFF, IpClass::ResidentialIta),
     cr(0x51700000, 0x51736DFF, IpClass::ResidentialIta),
     cr(0x51736F00, 0x517371FF, IpClass::ResidentialIta),
@@ -227,8 +225,7 @@ pub static RANGES: &[CidrEntry] = &[
     cr(0x51AE0000, 0x51AE3FFF, IpClass::ResidentialIta),
     cr(0x51D00000, 0x51D07FFF, IpClass::ResidentialIta),
     cr(0x52300000, 0x5230FFFF, IpClass::ResidentialIta),
-    cr(0x52350000, 0x5235BAFF, IpClass::ResidentialIta),
-    cr(0x5235BC00, 0x5236FFFF, IpClass::ResidentialIta),
+    cr(0x52350000, 0x5236FFFF, IpClass::ResidentialIta),
     cr(0x52390000, 0x5239CFFF, IpClass::ResidentialIta),
     cr(0x5239D800, 0x523BFFFF, IpClass::ResidentialIta),
     cr(0x523E0000, 0x523FFFFF, IpClass::ResidentialIta),
@@ -262,9 +259,7 @@ pub static RANGES: &[CidrEntry] = &[
     // ── DATACENTER / HOSTING ──
     cr(0x55140000, 0x5514FFFF, IpClass::DatacenterIta),
     // ── RESIDENTIAL ISPs ──
-    cr(0x55200000, 0x552102FF, IpClass::ResidentialIta),
-    cr(0x55210400, 0x55250FFF, IpClass::ResidentialIta),
-    cr(0x55251200, 0x552DF9FF, IpClass::ResidentialIta),
+    cr(0x55200000, 0x552DF9FF, IpClass::ResidentialIta),
     cr(0x552DFB00, 0x552FFFFF, IpClass::ResidentialIta),
     cr(0x55769100, 0x557691FF, IpClass::ResidentialIta),
     // ── DATACENTER / HOSTING ──
@@ -274,9 +269,7 @@ pub static RANGES: &[CidrEntry] = &[
     // ── RESIDENTIAL ISPs ──
     cr(0x57000000, 0x571FFFFF, IpClass::ResidentialIta),
     cr(0x58200000, 0x58211AFF, IpClass::ResidentialIta),
-    cr(0x58211C00, 0x582C3BFF, IpClass::ResidentialIta),
-    cr(0x582C3D00, 0x582C3EFF, IpClass::ResidentialIta),
-    cr(0x582C4000, 0x583FFFFF, IpClass::ResidentialIta),
+    cr(0x58211C00, 0x583FFFFF, IpClass::ResidentialIta),
     cr(0x58930000, 0x58937FFF, IpClass::ResidentialIta),
     cr(0x58958000, 0x5895FFFF, IpClass::ResidentialIta),
     // ── DATACENTER / HOSTING ──
@@ -382,7 +375,7 @@ pub static RANGES: &[CidrEntry] = &[
     // ── GOVERNMENT / INSTITUTIONAL ──
     cr(0x83720000, 0x8372FFFF, IpClass::GovIta),
     cr(0x839A0000, 0x839AFFFF, IpClass::GovIta),
-    cr(0x83AF0400, 0x83AFBFFF, IpClass::GovIta),
+    cr(0x83AF0400, 0x83AFFFFF, IpClass::GovIta),
     // ── RESIDENTIAL ISPs ──
     cr(0x86000000, 0x860007FF, IpClass::ResidentialIta),
     // ── GOVERNMENT / INSTITUTIONAL ──
