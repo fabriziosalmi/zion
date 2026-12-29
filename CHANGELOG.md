@@ -4,6 +4,10 @@ All notable changes to Zion Edge Gateway are documented here.
 
 ## [Unreleased]
 
+### Dependencies
+
+- **serde, serde_core and serde_derive 1.0.230 and ecdsa 0.17.1, so the supply-chain checks pass again**. crates.io yanked serde, serde_core and serde_derive 1.0.229 and ecdsa 0.17.0, and `cargo audit --deny yanked` and cargo-deny failed on them. serde 1.0.230 raises its MSRV to 1.71, below zion's 1.82. ecdsa 0.17.1 fixes the P-521 prehash conversion and raises its MSRV to 1.87; zion builds no ecdsa (it is only in Cargo.lock, through an optional dependency of snow), so no zion binary changes because of it. cargo-vet exempts the four new versions at safe-to-deploy after a read of their sources and drops the exemptions of the yanked ones.
+
 ## [0.20.1] - 2026-12-08
 
 **The boot pre-warm opens each upstream's connection through the client that upstream's requests use, and the certificate key zion gets from ACME stays ECDSA P-256 with instant-acme 0.8.6.** An upstream with `ca_path` no longer sees a failed handshake from zion at every boot. The `sovereign-aimp` build leaves curve25519-dalek 4.1.3 (RUSTSEC-2026-0620); the release binaries never contained it. No configuration changes.
