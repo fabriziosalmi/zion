@@ -559,7 +559,7 @@ version = "1.11.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.hyper]]
-version = "1.12.0"
+version = "1.13.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.hyper-rustls]]
