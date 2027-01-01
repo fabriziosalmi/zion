@@ -171,6 +171,83 @@ impl ClientSpec {
     };
 }
 
+/// The key shares of zion's ClientHello to an upstream: the upstream's choice of the last
+/// connection when rustls remembers one, else the first group of the provider's list, and,
+/// when that group is a hybrid, its classical component, whose share rustls takes from the
+/// hybrid's at no cost: `X25519MLKEM768` and `X25519` with aws-lc-rs. That is what rustls
+/// sent up to 0.23.48. The default of 0.23.49 (`PostQuantumAndClassical`) sends the first
+/// classical group of the list instead, `secp384r1`, a second key exchange of its own, and a
+/// classical upstream then agrees P-384 where it agreed X25519.
+#[derive(Debug)]
+struct FirstGroupAndComponent;
+
+impl rustls::client::KeyShareSelector for FirstGroupAndComponent {
+    fn select_key_shares(
+        &self,
+        hint: Option<usize>,
+        supported: &[&'static dyn rustls::crypto::SupportedKxGroup],
+    ) -> rustls::client::KeyShareSelection {
+        let mut selection = rustls::client::KeyShareSelection::new();
+        let Some(first) = hint.or((!supported.is_empty()).then_some(0)) else {
+            return selection;
+        };
+        selection.insert(first);
+        let component = supported
+            .get(first)
+            .and_then(|group| hybrid_component(group.name()));
+        if let Some(index) =
+            component.and_then(|name| supported.iter().position(|group| group.name() == name))
+        {
+            selection.insert(index);
+        }
+        selection
+    }
+}
+
+/// The classical group inside a hybrid post-quantum group.
+fn hybrid_component(group: rustls::NamedGroup) -> Option<rustls::NamedGroup> {
+    use rustls::NamedGroup;
+    match group {
+        NamedGroup::X25519MLKEM768 => Some(NamedGroup::X25519),
+        NamedGroup::secp256r1MLKEM768 => Some(NamedGroup::secp256r1),
+        NamedGroup::secp384r1MLKEM1024 => Some(NamedGroup::secp384r1),
+        _ => None,
+    }
+}
+
+/// A builder for a configuration zion connects to upstreams with: the crypto provider of
+/// [`crate::tls::crypto_provider`], rustls' default protocol versions and `roots`. Finish it
+/// with [`upstream_config`].
+fn upstream_builder(
+    roots: rustls::RootCertStore,
+) -> Result<rustls::ConfigBuilder<rustls::ClientConfig, rustls::client::WantsClientCert>, String> {
+    Ok(
+        rustls::ClientConfig::builder_with_provider(crate::tls::crypto_provider())
+            .with_safe_default_protocol_versions()
+            .map_err(|e| format!("TLS protocol versions: {e}"))?
+            .with_root_certificates(roots),
+    )
+}
+
+/// `config` with the key shares of [`FirstGroupAndComponent`].
+fn upstream_config(mut config: rustls::ClientConfig) -> rustls::ClientConfig {
+    config.kx_selector = &FirstGroupAndComponent;
+    config
+}
+
+/// A configuration for upstreams with no TLS settings of their own: the Mozilla roots of
+/// `webpki-roots`, no client certificate.
+pub(crate) fn public_upstream_config() -> rustls::ClientConfig {
+    let mut roots = rustls::RootCertStore::empty();
+    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    upstream_config(
+        upstream_builder(roots)
+            // aws-lc-rs has TLS 1.2 and 1.3 suites: this cannot fail.
+            .expect("the crypto provider supports the default TLS versions")
+            .with_no_client_auth(),
+    )
+}
+
 /// How zion's TLS towards one upstream differs from the default (`[upstream.x] ca_path`,
 /// `client_cert_path` / `client_key_path`): which CA signs the upstream's certificate, and
 /// which certificate zion presents (mTLS). Loaded and checked when the config is built, so
@@ -215,10 +292,7 @@ impl UpstreamTls {
             }
             None => roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned()),
         }
-        let builder = rustls::ClientConfig::builder_with_provider(crate::tls::crypto_provider())
-            .with_safe_default_protocol_versions()
-            .map_err(|e| format!("TLS protocol versions: {e}"))?
-            .with_root_certificates(roots);
+        let builder = upstream_builder(roots)?;
         let (config, presents_certificate) = match (cert_path, key_path) {
             (Some(cert), Some(key)) => {
                 // Same check as the server side: a key that is not the certificate's is
@@ -248,7 +322,7 @@ impl UpstreamTls {
         id.copy_from_slice(digest.finish().as_ref());
         Ok(Arc::new(Self {
             id,
-            config: Arc::new(config),
+            config: Arc::new(upstream_config(config)),
             presents_certificate,
         }))
     }
@@ -317,7 +391,10 @@ pub fn build_client(spec: &ClientSpec) -> HttpClient {
         // The upstream's own CA and/or client certificate.
         Some(tls) => hyper_rustls::HttpsConnectorBuilder::new()
             .with_tls_config(rustls::ClientConfig::clone(&tls.client_config())),
-        None => hyper_rustls::HttpsConnectorBuilder::new().with_webpki_roots(),
+        // hyper-rustls' `with_webpki_roots()` would build its own, on rustls' defaults.
+        None => {
+            hyper_rustls::HttpsConnectorBuilder::new().with_tls_config(public_upstream_config())
+        }
     }
     .https_or_http()
     .enable_http1();
@@ -1313,18 +1390,7 @@ pub async fn proxy_websocket(
         let tls_config = match req.extensions().get::<UpstreamTlsMark>() {
             Some(mark) => mark.0.client_config(),
             None => WS_TLS_CONFIG
-                .get_or_init(|| {
-                    let mut root_store = rustls::RootCertStore::empty();
-                    root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-                    std::sync::Arc::new(
-                        rustls::ClientConfig::builder_with_provider(crate::tls::crypto_provider())
-                            // aws-lc-rs has TLS 1.2 and 1.3 suites: this cannot fail.
-                            .with_safe_default_protocol_versions()
-                            .expect("the crypto provider supports the default TLS versions")
-                            .with_root_certificates(root_store)
-                            .with_no_client_auth(),
-                    )
-                })
+                .get_or_init(|| std::sync::Arc::new(public_upstream_config()))
                 .clone(),
         };
         let connector = tokio_rustls::TlsConnector::from(tls_config.clone());
@@ -1615,6 +1681,56 @@ impl<T: tokio::io::AsyncWrite + Unpin> tokio::io::AsyncWrite for ActivityIo<T> {
         cx: &mut std::task::Context<'_>,
     ) -> std::task::Poll<std::io::Result<()>> {
         std::pin::Pin::new(&mut self.io).poll_shutdown(cx)
+    }
+}
+
+#[cfg(test)]
+mod key_share_tests {
+    use super::FirstGroupAndComponent;
+    use rustls::client::KeyShareSelector;
+    use rustls::crypto::aws_lc_rs::kx_group;
+    use rustls::crypto::SupportedKxGroup;
+
+    /// The positions in `supported` that the selector picks.
+    fn picked(hint: Option<usize>, supported: &[&'static dyn SupportedKxGroup]) -> Vec<usize> {
+        let selection = FirstGroupAndComponent.select_key_shares(hint, supported);
+        (0..supported.len())
+            .filter(|&i| selection == selection.with(i))
+            .collect()
+    }
+
+    #[test]
+    fn the_default_list_gives_the_hybrid_and_its_x25519_component() {
+        // aws-lc-rs' DEFAULT_KX_GROUPS: X25519MLKEM768, secp384r1, X25519, secp256r1.
+        let groups = rustls::crypto::aws_lc_rs::default_provider().kx_groups;
+        assert_eq!(picked(None, &groups), vec![0, 2]);
+    }
+
+    #[test]
+    fn a_remembered_group_is_used_with_its_component_if_it_is_a_hybrid() {
+        let groups: &[&'static dyn SupportedKxGroup] = &[
+            kx_group::X25519MLKEM768,
+            kx_group::SECP256R1MLKEM768,
+            kx_group::SECP384R1,
+            kx_group::X25519,
+            kx_group::SECP256R1,
+        ];
+        assert_eq!(picked(Some(3), groups), vec![3], "X25519 alone");
+        assert_eq!(
+            picked(Some(1), groups),
+            vec![1, 4],
+            "secp256r1MLKEM768 and secp256r1"
+        );
+    }
+
+    #[test]
+    fn a_classical_first_group_or_a_missing_component_gives_one_share() {
+        let classical: &[&'static dyn SupportedKxGroup] = &[kx_group::SECP384R1, kx_group::X25519];
+        assert_eq!(picked(None, classical), vec![0]);
+        let no_component: &[&'static dyn SupportedKxGroup] =
+            &[kx_group::X25519MLKEM768, kx_group::SECP384R1];
+        assert_eq!(picked(None, no_component), vec![0]);
+        assert_eq!(picked(None, &[]), Vec::<usize>::new());
     }
 }
 
