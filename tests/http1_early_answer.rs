@@ -153,10 +153,14 @@ fn start(dir: &Path, origin_port: u16) -> Option<(Proc, u16)> {
 /// The client reads nothing until it has sent everything, as a simple uploader does.
 fn upload_then_read(port: u16, len: usize) -> String {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    let tls = rustls::ClientConfig::builder()
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(AnyCert))
-        .with_no_client_auth();
+    let tls = rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .dangerous()
+    .with_custom_certificate_verifier(Arc::new(AnyCert))
+    .with_no_client_auth();
     let conn =
         rustls::ClientConnection::new(Arc::new(tls), "localhost".try_into().unwrap()).unwrap();
     let tcp = TcpStream::connect(("127.0.0.1", port)).unwrap();

@@ -147,7 +147,7 @@ version = "9.1.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.brotli]]
-version = "9.1.5"
+version = "9.1.6"
 criteria = "safe-to-deploy"
 
 [[exemptions.brotli-decompressor]]
@@ -559,7 +559,7 @@ version = "1.11.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.hyper]]
-version = "1.12.0"
+version = "1.13.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.hyper-rustls]]
@@ -727,7 +727,7 @@ version = "0.2.190"
 criteria = "safe-to-deploy"
 
 [[exemptions.libc]]
-version = "0.2.191"
+version = "0.2.192"
 criteria = "safe-to-deploy"
 
 [[exemptions.libloading]]
@@ -803,7 +803,7 @@ version = "0.3.10"
 criteria = "safe-to-deploy"
 
 [[exemptions.memchr]]
-version = "2.8.3"
+version = "2.8.4"
 criteria = "safe-to-deploy"
 
 [[exemptions.memmap2]]
@@ -1139,7 +1139,7 @@ version = "0.2.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.rcgen]]
-version = "0.14.10"
+version = "0.14.12"
 criteria = "safe-to-deploy"
 
 [[exemptions.redb]]
@@ -1203,7 +1203,7 @@ version = "0.23.45"
 criteria = "safe-to-deploy"
 
 [[exemptions.rustls]]
-version = "0.23.48"
+version = "0.23.49"
 criteria = "safe-to-deploy"
 
 [[exemptions.rustls-native-certs]]
@@ -1355,7 +1355,7 @@ version = "0.10.3"
 criteria = "safe-to-deploy"
 
 [[exemptions.socket2]]
-version = "0.6.5"
+version = "0.6.7"
 criteria = "safe-to-deploy"
 
 [[exemptions.spki]]
@@ -1439,7 +1439,7 @@ version = "1.53.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.tokio]]
-version = "1.53.3"
+version = "1.53.4"
 criteria = "safe-to-deploy"
 
 [[exemptions.tokio-macros]]
@@ -1527,7 +1527,7 @@ version = "0.2.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.tracing-subscriber]]
-version = "0.3.23"
+version = "0.3.24"
 criteria = "safe-to-deploy"
 
 [[exemptions.tract-core]]
@@ -1539,7 +1539,7 @@ version = "0.22.5"
 criteria = "safe-to-deploy"
 
 [[exemptions.tract-core]]
-version = "0.22.6"
+version = "0.22.7"
 criteria = "safe-to-deploy"
 
 [[exemptions.tract-data]]
@@ -1551,7 +1551,7 @@ version = "0.22.5"
 criteria = "safe-to-deploy"
 
 [[exemptions.tract-data]]
-version = "0.22.6"
+version = "0.22.7"
 criteria = "safe-to-deploy"
 
 [[exemptions.tract-hir]]
@@ -1563,7 +1563,7 @@ version = "0.22.5"
 criteria = "safe-to-deploy"
 
 [[exemptions.tract-hir]]
-version = "0.22.6"
+version = "0.22.7"
 criteria = "safe-to-deploy"
 
 [[exemptions.tract-linalg]]
@@ -1575,7 +1575,7 @@ version = "0.22.5"
 criteria = "safe-to-deploy"
 
 [[exemptions.tract-linalg]]
-version = "0.22.6"
+version = "0.22.7"
 criteria = "safe-to-deploy"
 
 [[exemptions.tract-nnef]]
@@ -1587,7 +1587,7 @@ version = "0.22.5"
 criteria = "safe-to-deploy"
 
 [[exemptions.tract-nnef]]
-version = "0.22.6"
+version = "0.22.7"
 criteria = "safe-to-deploy"
 
 [[exemptions.tract-onnx]]
@@ -1599,7 +1599,7 @@ version = "0.22.5"
 criteria = "safe-to-deploy"
 
 [[exemptions.tract-onnx]]
-version = "0.22.6"
+version = "0.22.7"
 criteria = "safe-to-deploy"
 
 [[exemptions.tract-onnx-opl]]
@@ -1611,7 +1611,7 @@ version = "0.22.5"
 criteria = "safe-to-deploy"
 
 [[exemptions.tract-onnx-opl]]
-version = "0.22.6"
+version = "0.22.7"
 criteria = "safe-to-deploy"
 
 [[exemptions.transpose]]

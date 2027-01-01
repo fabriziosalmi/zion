@@ -709,10 +709,14 @@ fn h2_raw_status(port: u16, method: &str, path: &str, name: &str, value: &[u8]) 
         .unwrap();
     rt.block_on(async {
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-        let mut cfg = rustls::ClientConfig::builder()
-            .dangerous()
-            .with_custom_certificate_verifier(Arc::new(NoVerify))
-            .with_no_client_auth();
+        let mut cfg = rustls::ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::aws_lc_rs::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(NoVerify))
+        .with_no_client_auth();
         cfg.alpn_protocols = vec![b"h2".to_vec()];
         let tcp = tokio::net::TcpStream::connect(("127.0.0.1", port))
             .await

@@ -1,7 +1,7 @@
 # gitleaks configuration for Zion.
 #
-# Extends the upstream default ruleset. Two allowlisted findings, both test
-# fixtures — never production secrets:
+# Extends the upstream default ruleset. Four allowlisted findings, never
+# production secrets:
 #
 #  1. Benchmark self-signed TLS material — throwaway `CN=bench.local` keys
 #     generated on demand by `benchmarks/certs/generate.sh` (SAN bench.local /
@@ -30,6 +30,12 @@
 #     not by path: the file is where people will paste headers from production
 #     when shadow mode reports a false positive, and the scanner must keep
 #     watching it for real ones.
+#
+#  4. `X25519MLKEM768`, the IANA name of the hybrid post-quantum TLS key-exchange
+#     group (codepoint 0x11ec). Written after the word "key" ("key shares,
+#     `X25519MLKEM768`" in CHANGELOG.md, #869), it matches `generic-api-key`.
+#     Allowlisted as the whole secret, exactly, so the rule still fires on any
+#     other value.
 title = "Zion"
 
 [extend]
@@ -52,4 +58,10 @@ description = "WAF benign header corpus: the public jwt.io sample token and a ma
 regexes = [
   '''eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ\.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c''',
   '''eyJpdiI6IkFCQ0RFRj09IiwidmFsdWUiOiJHSElKS0w9PSIsIm1hYyI6IjAxMjM0NTY3ODlhYmNkZWYifQ''',
+]
+
+[[allowlists]]
+description = "X25519MLKEM768: the IANA name of a TLS key-exchange group, not a key"
+regexes = [
+  '''^X25519MLKEM768$''',
 ]

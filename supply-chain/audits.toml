@@ -6,3 +6,9 @@ who = "Claude Sonnet 5.5 <noreply@anthropic.com> (for Fabrizio Salmi)"
 criteria = "safe-to-deploy"
 delta = "11.0.0 -> 11.1.0"
 notes = "Delta audit: the only source change adds dangerous::insecure_decode_claims, a function in the explicitly dangerous module that decodes claims without validation. No unsafe, no I/O, no change to the verification paths. zion does not call it."
+
+[[audits.tracing-core]]
+who = "Claude <noreply@anthropic.com> (for Fabrizio Salmi)"
+criteria = "safe-to-deploy"
+delta = "0.1.36 -> 0.1.37"
+notes = "Delta audit: the once_cell dependency and the crate's lazy module go, the callsite and dispatcher registries become const-initialized Mutex/RwLock statics, FieldSet::contains uses < instead of <= (a field of a larger set is no longer reported as contained), and filter_as_usize takes Option<Level> by value. One new unsafe: a const-evaluated transmute of LevelFilter::OFF to usize, whose size equality the compiler checks. No build script, no I/O, no process or network access."
