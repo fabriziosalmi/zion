@@ -148,6 +148,12 @@ use std::sync::Arc;
 #[cfg(test)]
 mod body_limit_tests;
 mod dispatch;
+#[cfg(all(
+    test,
+    any(feature = "geo-ita", feature = "geo-eu"),
+    feature = "sovereign-aimp"
+))]
+mod docs_config_tests;
 #[cfg(test)]
 mod gate_order_tests;
 mod http_util;

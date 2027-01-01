@@ -4,6 +4,10 @@ All notable changes to Zion Edge Gateway are documented here.
 
 ## [Unreleased]
 
+### Documentation
+
+- **Every TOML block of the documentation is parsed by zion's config loader in CI, and two blocks that were not a valid zion.toml are fixed.** `src/docs_config_tests.rs` merges each ```toml block of `docs/**/*.md` and `README.md` onto a minimal document and runs it through the strict parse every loader uses, so a key the docs show and zion does not know, or a value of the wrong type, fails the `test (all-features)` job. Only the parse is checked, not the validation that reads certificate files. Of the 58 blocks, two failed. The ACME staging example of the TLS page showed `directory_url` with no `[tls.acme]` header and without the required `email` and `domains`; copied as shown, it was refused at boot. The Cargo.toml excerpt of the microbench page now starts with `# Cargo.toml`, the marker that tells the test it is another file.
+
 ### Dependencies
 
 - **serde, serde_core and serde_derive 1.0.230 and ecdsa 0.17.1, so the supply-chain checks pass again**. crates.io yanked serde, serde_core and serde_derive 1.0.229 and ecdsa 0.17.0, and `cargo audit --deny yanked` and cargo-deny failed on them. serde 1.0.230 raises its MSRV to 1.71, below zion's 1.82. ecdsa 0.17.1 fixes the P-521 prehash conversion and raises its MSRV to 1.87; zion builds no ecdsa (it is only in Cargo.lock, through an optional dependency of snow), so no zion binary changes because of it. cargo-vet exempts the four new versions at safe-to-deploy after a read of their sources and drops the exemptions of the yanked ones.

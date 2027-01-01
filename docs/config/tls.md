@@ -208,6 +208,9 @@ ACME account credentials are saved to `state_dir/account.json` on first run. Sub
 For testing, use the Let's Encrypt staging environment:
 
 ```toml
+[tls.acme]
+email = "ops@example.com"
+domains = ["app.example.com"]
 directory_url = "https://acme-staging-v02.api.letsencrypt.org/directory"
 ```
 

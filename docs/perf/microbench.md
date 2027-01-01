@@ -61,6 +61,7 @@ so HTML is generated only on local runs that have a browser to view it).
    logical concept; `c.benchmark_group(...)` for nested ID prefixes).
 2. Register the bench in `Cargo.toml`:
    ```toml
+   # Cargo.toml
    [[bench]]
    name = "<name>"
    harness = false
