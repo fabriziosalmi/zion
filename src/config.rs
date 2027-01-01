@@ -1875,7 +1875,7 @@ pub fn check_schema_version(raw: &str, label: &str) -> Result<(), String> {
 /// Parse one config document: version handshake, the strict typed parse, then the
 /// per-version reader. Every loader goes through here so no path can skip the
 /// migration step.
-fn parse_document(raw: &str, label: &str) -> Result<ZionConfig, String> {
+pub(crate) fn parse_document(raw: &str, label: &str) -> Result<ZionConfig, String> {
     check_schema_version(raw, label)?;
     let config: ZionConfig = toml::from_str(raw)
         .map_err(|e| format!("Invalid TOML in {label}: {}", describe_toml_error(&e, raw)))?;
