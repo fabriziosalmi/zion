@@ -329,6 +329,26 @@ pub(crate) fn load_crls(
     )])
 }
 
+/// The crypto provider of every rustls configuration and verifier zion builds: the
+/// process default `main` installs (aws-lc-rs, its FIPS build under `--features fips`), or
+/// aws-lc-rs when none was installed, as in unit tests. rustls 0.23.49 deprecates the
+/// builders that read the process default themselves; with both aws-lc-rs and ring in the
+/// build they panicked when none was installed.
+pub(crate) fn crypto_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    rustls::crypto::CryptoProvider::get_default()
+        .cloned()
+        .unwrap_or_else(|| Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
+}
+
+/// A server configuration builder on [`crypto_provider`] with `versions` enabled.
+fn server_builder(
+    versions: &[&'static rustls::SupportedProtocolVersion],
+) -> Result<rustls::ConfigBuilder<ServerConfig, rustls::WantsVerifier>, String> {
+    ServerConfig::builder_with_provider(crypto_provider())
+        .with_protocol_versions(versions)
+        .map_err(|e| format!("TLS protocol versions: {e}"))
+}
+
 /// The client-certificate verifier both listeners use: certificates must chain to `roots`,
 /// and, with `crl_path`, the client's own certificate must not be revoked. A certificate
 /// whose issuer has no CRL in the file is refused (rustls' default: an unknown status is not
@@ -341,7 +361,10 @@ fn client_cert_verifier(
     listener: crate::crl::Listener,
     enforce_next_update: bool,
 ) -> Result<Arc<dyn rustls::server::danger::ClientCertVerifier>, String> {
-    let mut builder = rustls::server::WebPkiClientVerifier::builder(Arc::new(roots));
+    let mut builder = rustls::server::WebPkiClientVerifier::builder_with_provider(
+        Arc::new(roots),
+        crypto_provider(),
+    );
     if let Some(path) = crl_path {
         let crls = load_crls(path)?;
         // The gauge and the warning follow every load, so a replaced file is seen at once.
@@ -394,7 +417,7 @@ pub(crate) fn admin_mtls_acceptor(
     )
     .map_err(|e| format!("admin {e}"))?;
 
-    let config = ServerConfig::builder_with_protocol_versions(&[&rustls::version::TLS13])
+    let config = server_builder(&[&rustls::version::TLS13])?
         .with_client_cert_verifier(verifier)
         .with_single_cert(certs, key)
         .map_err(|e| format!("admin TLS config: {e}"))?;
@@ -561,16 +584,16 @@ pub fn load_tls_config(tls: &TlsConfig) -> Result<ServerConfig, String> {
                     .unwrap_or_default()
             );
 
-            ServerConfig::builder_with_protocol_versions(&versions)
+            server_builder(&versions)?
                 .with_client_cert_verifier(verifier)
                 .with_cert_resolver(resolver)
         } else {
-            ServerConfig::builder_with_protocol_versions(&versions)
+            server_builder(&versions)?
                 .with_no_client_auth()
                 .with_cert_resolver(resolver)
         }
     } else {
-        ServerConfig::builder_with_protocol_versions(&versions)
+        server_builder(&versions)?
             .with_no_client_auth()
             .with_cert_resolver(resolver)
     };

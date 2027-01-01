@@ -337,10 +337,14 @@ impl Peer {
     /// `then`.
     fn open(port: u16, settings: &[u8], then: &[u8]) -> Peer {
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-        let mut cfg = rustls::ClientConfig::builder()
-            .dangerous()
-            .with_custom_certificate_verifier(Arc::new(NoVerify))
-            .with_no_client_auth();
+        let mut cfg = rustls::ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::aws_lc_rs::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(NoVerify))
+        .with_no_client_auth();
         cfg.alpn_protocols = vec![b"h2".to_vec()];
         let tcp = TcpStream::connect(("127.0.0.1", port)).unwrap();
         Peer::start(Box::new(tls_connect(Arc::new(cfg), tcp)), settings, then)
@@ -1148,10 +1152,14 @@ fn one_address_over_many_http1_connections_holds_at_most_its_share() {
         return;
     };
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    let mut cfg = rustls::ClientConfig::builder()
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(NoVerify))
-        .with_no_client_auth();
+    let mut cfg = rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .dangerous()
+    .with_custom_certificate_verifier(Arc::new(NoVerify))
+    .with_no_client_auth();
     cfg.alpn_protocols = vec![b"http/1.1".to_vec()];
     let cfg = Arc::new(cfg);
     // Each sends its request and then reads only the first bytes of the answer, so the server
@@ -1564,10 +1572,14 @@ fn tls_connect(
 /// stop as soon as the client stops reading, after it has sent `GET <path>`.
 fn h1_get(port: u16, path: &str) -> rustls::StreamOwned<rustls::ClientConnection, TcpStream> {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    let mut cfg = rustls::ClientConfig::builder()
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(NoVerify))
-        .with_no_client_auth();
+    let mut cfg = rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .dangerous()
+    .with_custom_certificate_verifier(Arc::new(NoVerify))
+    .with_no_client_auth();
     cfg.alpn_protocols = vec![b"http/1.1".to_vec()];
     let sock = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::STREAM, None).unwrap();
     sock.set_recv_buffer_size(16 * 1024).unwrap();
@@ -1892,10 +1904,14 @@ mod http3 {
     /// the connection alive with PINGs, and send `n` requests for `/files/<name>`.
     async fn connect(port: u16, credit: u32, name: &str, n: usize) -> Client {
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-        let mut tls = rustls::ClientConfig::builder()
-            .dangerous()
-            .with_custom_certificate_verifier(Arc::new(NoVerify))
-            .with_no_client_auth();
+        let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::aws_lc_rs::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(NoVerify))
+        .with_no_client_auth();
         tls.alpn_protocols = vec![b"h3".to_vec()];
         let qc = quinn::crypto::rustls::QuicClientConfig::try_from(tls).unwrap();
         let mut transport = quinn::TransportConfig::default();

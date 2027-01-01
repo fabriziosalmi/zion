@@ -89,10 +89,14 @@ fn upstream() -> u16 {
 /// One HTTP/3 GET on a fresh QUIC connection; the status, or what went wrong.
 async fn h3_get(port: u16) -> Result<u16, String> {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    let mut tls = rustls::ClientConfig::builder()
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(AnyCert))
-        .with_no_client_auth();
+    let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .dangerous()
+    .with_custom_certificate_verifier(Arc::new(AnyCert))
+    .with_no_client_auth();
     tls.alpn_protocols = vec![b"h3".to_vec()];
     let qc = quinn::crypto::rustls::QuicClientConfig::try_from(tls).map_err(|e| e.to_string())?;
     let mut ep =

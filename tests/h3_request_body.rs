@@ -227,10 +227,14 @@ const HANG: Duration = Duration::from_secs(25);
 /// the stream instead of finishing the body, and gets no answer; otherwise it returns the status.
 async fn h3_post(port: u16, path: &str, reset: bool) -> Option<u16> {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    let mut tls = rustls::ClientConfig::builder()
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(AnyCert))
-        .with_no_client_auth();
+    let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .dangerous()
+    .with_custom_certificate_verifier(Arc::new(AnyCert))
+    .with_no_client_auth();
     tls.alpn_protocols = vec![b"h3".to_vec()];
     let qc = quinn::crypto::rustls::QuicClientConfig::try_from(tls).unwrap();
     let mut ep = quinn::Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();
@@ -329,10 +333,14 @@ async fn h3_post_frames(
     end: End,
 ) -> Option<u16> {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    let mut tls = rustls::ClientConfig::builder()
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(AnyCert))
-        .with_no_client_auth();
+    let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .dangerous()
+    .with_custom_certificate_verifier(Arc::new(AnyCert))
+    .with_no_client_auth();
     tls.alpn_protocols = vec![b"h3".to_vec()];
     let qc = quinn::crypto::rustls::QuicClientConfig::try_from(tls).unwrap();
     let mut ep = quinn::Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();
@@ -482,10 +490,14 @@ async fn h3_get_with_header(port: u16, len: usize) -> Result<u16, String> {
 /// `big` when given: `Ok(status)`, or `Err` with the client's or the stream's error.
 async fn h3_get(port: u16, uri: &str, big: Option<String>) -> Result<u16, String> {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    let mut tls = rustls::ClientConfig::builder()
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(AnyCert))
-        .with_no_client_auth();
+    let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .dangerous()
+    .with_custom_certificate_verifier(Arc::new(AnyCert))
+    .with_no_client_auth();
     tls.alpn_protocols = vec![b"h3".to_vec()];
     let qc = quinn::crypto::rustls::QuicClientConfig::try_from(tls).unwrap();
     let mut ep = quinn::Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();
@@ -641,10 +653,14 @@ fn nginx_like_upstream(seen: Arc<Mutex<Vec<DesyncSeen>>>) -> u16 {
 /// response: the test reads what the upstream made of it, whatever the upstream answered.
 async fn h3_send_body_no_wait(port: u16, path: &str, n: usize) {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    let mut tls = rustls::ClientConfig::builder()
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(AnyCert))
-        .with_no_client_auth();
+    let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .dangerous()
+    .with_custom_certificate_verifier(Arc::new(AnyCert))
+    .with_no_client_auth();
     tls.alpn_protocols = vec![b"h3".to_vec()];
     let qc = quinn::crypto::rustls::QuicClientConfig::try_from(tls).unwrap();
     let mut ep = quinn::Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();

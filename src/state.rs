@@ -712,7 +712,9 @@ impl AppState {
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let resolved = ResolvedAppConfig::try_build(config, 1024).expect("test config builds");
         let tls = tokio_rustls::TlsAcceptor::from(Arc::new(
-            rustls::ServerConfig::builder()
+            rustls::ServerConfig::builder_with_provider(crate::tls::crypto_provider())
+                .with_safe_default_protocol_versions()
+                .expect("default TLS versions")
                 .with_no_client_auth()
                 .with_cert_resolver(Arc::new(rustls::server::ResolvesServerCertUsingSni::new())),
         ));

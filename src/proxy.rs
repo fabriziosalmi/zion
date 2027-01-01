@@ -215,7 +215,10 @@ impl UpstreamTls {
             }
             None => roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned()),
         }
-        let builder = rustls::ClientConfig::builder().with_root_certificates(roots);
+        let builder = rustls::ClientConfig::builder_with_provider(crate::tls::crypto_provider())
+            .with_safe_default_protocol_versions()
+            .map_err(|e| format!("TLS protocol versions: {e}"))?
+            .with_root_certificates(roots);
         let (config, presents_certificate) = match (cert_path, key_path) {
             (Some(cert), Some(key)) => {
                 // Same check as the server side: a key that is not the certificate's is
@@ -1314,7 +1317,10 @@ pub async fn proxy_websocket(
                     let mut root_store = rustls::RootCertStore::empty();
                     root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
                     std::sync::Arc::new(
-                        rustls::ClientConfig::builder()
+                        rustls::ClientConfig::builder_with_provider(crate::tls::crypto_provider())
+                            // aws-lc-rs has TLS 1.2 and 1.3 suites: this cannot fail.
+                            .with_safe_default_protocol_versions()
+                            .expect("the crypto provider supports the default TLS versions")
                             .with_root_certificates(root_store)
                             .with_no_client_auth(),
                     )

@@ -140,10 +140,14 @@ fn boot(dir: &std::path::Path, upstream: u16) -> Option<(Daemon, u16)> {
 /// its driver) stay alive in the returned guard.
 async fn h3_get(port: u16, path: &str) -> (u16, Box<dyn std::any::Any + Send>) {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    let mut tls = rustls::ClientConfig::builder()
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(AnyCert))
-        .with_no_client_auth();
+    let mut tls = rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .dangerous()
+    .with_custom_certificate_verifier(Arc::new(AnyCert))
+    .with_no_client_auth();
     tls.alpn_protocols = vec![b"h3".to_vec()];
     let qc = quinn::crypto::rustls::QuicClientConfig::try_from(tls).unwrap();
     let mut ep = quinn::Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();

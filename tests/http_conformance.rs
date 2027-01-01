@@ -1246,10 +1246,14 @@ impl rustls::client::danger::ServerCertVerifier for AnyCert {
 /// empty body ends the stream with the HEADERS. zion's status, or 0 when the stream failed.
 async fn h2_post_declaring(port: u16, path: &str, declared: &[&str], body: &'static [u8]) -> u16 {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    let mut cfg = rustls::ClientConfig::builder()
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(AnyCert))
-        .with_no_client_auth();
+    let mut cfg = rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .dangerous()
+    .with_custom_certificate_verifier(Arc::new(AnyCert))
+    .with_no_client_auth();
     cfg.alpn_protocols = vec![b"h2".to_vec()];
     let tcp = tokio::net::TcpStream::connect(("127.0.0.1", port))
         .await

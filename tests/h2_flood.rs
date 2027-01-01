@@ -251,10 +251,14 @@ fn connect(port: u16, how: Transport) -> Box<dyn Conn> {
     if matches!(how, Transport::Plaintext) {
         return Box::new(tcp);
     }
-    let mut cfg = rustls::ClientConfig::builder()
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(NoVerify))
-        .with_no_client_auth();
+    let mut cfg = rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .unwrap()
+    .dangerous()
+    .with_custom_certificate_verifier(Arc::new(NoVerify))
+    .with_no_client_auth();
     if matches!(how, Transport::TlsAlpnH2) {
         cfg.alpn_protocols = vec![b"h2".to_vec()];
     }
